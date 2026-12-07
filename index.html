@@ -43,6 +43,7 @@ textarea{width:100%;min-height:120px;line-height:1.9}
 .w.rev{color:var(--paper-ink);text-shadow:none}
 .w.wrong{color:var(--red);background:#f7ddd8;text-shadow:none}
 .w.cur{background:#ffe9a8;color:var(--paper-ink);text-shadow:none;animation:pulse 1.2s infinite}
+.w.wk{color:rgba(60,60,50,.45);text-shadow:none}
 @keyframes pulse{50%{background:#fff3c9}}
 .aya{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;margin:0 6px;border:1.6px solid var(--gold2);border-radius:50%;font-size:15px;color:var(--gold2);cursor:pointer;font-family:'Cairo',sans-serif;font-weight:700;vertical-align:middle}
 .aya.playing{background:var(--gold2);color:#fff}
@@ -99,11 +100,11 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
   <div class="card">
     <h2>٢ - الإخفاء والحفظ</h2>
     <div class="seg" id="hideSeg">
-      <button data-m="show" class="on">إظهار الكل</button>
+      <button data-m="show">إظهار الكل</button>
       <button data-m="first">الحرف الأول فقط</button>
       <button data-m="half">إخفاء نصف الكلمات</button>
       <button data-m="alt">آية وآية</button>
-      <button data-m="hide">إخفاء الكل</button>
+      <button data-m="hide" class="on">إخفاء الكل</button>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="btn ghost" id="toggleHide">إظهار / إخفاء</button>
@@ -126,6 +127,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
       <button class="btn big" id="recBtn">ابدأ التسميع</button>
     </div>
     <div class="status" id="recStatus"></div>
+    <div class="status" id="heardLive" style="min-height:22px;opacity:.65"></div>
   </div>
   <div class="paper" id="paper"></div>
   <div class="card hidden" id="results"></div>
@@ -162,7 +164,8 @@ function loadData(ayahs,title,isQuran){
   $('infoTxt').innerHTML='<b>'+title+'</b> - '+toAr(state.tokens.length)+' كلمة - '+toAr(state.ayahs.length)+(isQuran?' آية':' مقطع');
   $('audioCard').classList.toggle('hidden',!isQuran);
   $('results').classList.add('hidden');
-  applyMode('show');stopAudio();stopRec();
+  applyMode('hide');stopAudio();stopRec();
+  document.querySelectorAll('#hideSeg button').forEach(function(x){x.classList.toggle('on',x.dataset.m==='hide')});
   $('stage').scrollIntoView({behavior:'smooth'});
 }
 function fetchJSON(url){return fetch(url).then(function(r){if(!r.ok)throw 0;return r.json()})}
@@ -243,7 +246,7 @@ function processWord(raw,final){
     if(sim(w,norm(state.tokens[j].w))){
       for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong','');
       setTok(j,'rev');state.ptr=j+1;pend=[];
-      var el=$('w'+j);if(el)el.scrollIntoView({block:'center'});
+      var el=$('w'+j);if(el){var r=el.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-60)el.scrollIntoView({block:'center'})}
       updateStatus();return;
     }
   }
@@ -265,20 +268,36 @@ function processWord(raw,final){
     state.ptr++;updateStatus();
   }
 }
+function markTentative(i){var tk=state.tokens[i];if(tk.state!=='hid')return;var el=$('w'+i);if(el)el.className='w wk'}
+function processInterim(words){
+  var tp=state.ptr;
+  words.forEach(function(raw){
+    var w=norm(raw);if(!w)return;
+    var lim=Math.min(state.tokens.length,tp+8),j,k;
+    for(j=tp;j<lim;j++){
+      if(state.tokens[j].state!=='hid')continue;
+      if(sim(w,norm(state.tokens[j].w))){for(k=tp;k<=j;k++)markTentative(k);tp=j+1;break}
+    }
+  });
+  if(tp>state.ptr){state.tptr=tp;updateStatus()}
+}
 var pendI='';
-function updateStatus(){$('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>'}
+function updateStatus(){var p=Math.max(state.ptr,state.tptr||0);$('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(p)+'</b> من <b>'+toAr(state.tokens.length)+'</b>'}
 $('recBtn').onclick=function(){
   if(state.recActive){stopRec();finishRec();return}
   if(!SR){showErr('المتصفح ده مش بيدعم التسميع الصوتي. استخدم كروم على الموبايل أو الكمبيوتر.');return}
   state.tokens.forEach(function(t){t.state='hid';t.heard='';t.counted=false});
-  state.ptr=0;heard=[];heardPtr=0;pend=[];
+  state.ptr=0;state.tptr=0;heard=[];heardPtr=0;pend=[];$('heardLive').textContent='';
   applyMode('hide');
   rec=new SR();rec.lang='ar-SA';rec.continuous=true;rec.interimResults=true;
   rec.onresult=function(e){
+    var inter=[];
     for(var i=e.resultIndex;i<e.results.length;i++){
       var words=e.results[i][0].transcript.trim().split(/\s+/),fin=e.results[i].isFinal;
-      words.forEach(function(w){processWord(w,fin)});
+      if(fin)words.forEach(function(w){processWord(w,true)});
+      else words.forEach(function(w){inter.push(w)});
     }
+    if(inter.length){$('heardLive').textContent='سمعت: '+inter.join(' ');processInterim(inter)}
   };
   rec.onerror=function(ev){if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){showErr('الميكروفون محتاج إذن. اسمح بالوصول للمايك وحاول تاني.');stopRec()}};
   rec.onend=function(){if(state.recActive){try{rec.start()}catch(e){}}};
@@ -287,6 +306,8 @@ $('recBtn').onclick=function(){
 };
 function stopRec(){state.recActive=false;if(rec){try{rec.stop()}catch(e){}rec=null}$('recBtn').textContent='ابدأ التسميع';$('recBtn').classList.remove('rec')}
 function finishRec(){
+  while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
+  $('heardLive').textContent='';
   var total=state.tokens.length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length;
   var notReached=total-ok-wrong.length;
   var acc=total?Math.round(ok/total*100):0;
