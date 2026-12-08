@@ -338,11 +338,13 @@ function analyzeRecording(blob){
     if(!d||d.error||!d.text){showErr('التحليل ما طلعش نص. حاول تسجل من قريب وبصوت واضح.');$('recStatus').innerHTML='';return}
     d.text.trim().split(/\s+/).forEach(function(w){processWord(w,true)});
     while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
+    $('recStatus').innerHTML='';
     finishRec();
   })
   .catch(function(){$('rec2Btn').textContent='سجّل وسمّع بدقة أعلى';$('rec2Btn').classList.remove('rec');showErr('مشكلة في الاتصال. تأكد من النت وحاول تاني.');$('recStatus').innerHTML=''});
 }
 function finishRec(){
+  if(!state.recActive)$('recStatus').innerHTML='';
   while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
   $('heardLive').textContent='';
   var total=state.tokens.length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length;
