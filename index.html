@@ -149,13 +149,13 @@ var AR='٠١٢٣٤٥٦٧٨٩';
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;var m=a.length,n=b.length,i,j,d=[];for(i=0;i<=m;i++)d[i]=[i];for(j=0;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a.charAt(i-1)===b.charAt(j-1)?0:1));return d[m][n]}
 function sim(a,b){
   if(a===b)return true;
-  var mn=Math.min(a.length,b.length);
-  if(mn<2)return false;
-  var d=lev(a,b);
-  if(d===0)return true;
-  if(mn<3)return d===1&&(a.indexOf(b)===0||b.indexOf(a)===0);
-  if(d<=1)return true;
-  if(d===2&&(mn>=7||(mn>=4&&a.length!==b.length)))return true;
+  if(a.length>=3&&b.length>=3){
+    if(a.slice(0,2)==='\u0627\u0644'&&a.slice(2)===b)return true;
+    if(b.slice(0,2)==='\u0627\u0644'&&b.slice(2)===a)return true;
+  }
+  var d=lev(a,b),min=Math.min(a.length,b.length),max=Math.max(a.length,b.length);
+  if(d===1)return min>=3||(min===2&&(a.indexOf(b)===0||b.indexOf(a)===0));
+  if(d===2)return min>=7||(min>=4&&a.length!==b.length);
   return false;
 }
 
