@@ -122,9 +122,12 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
   </div>
   <div class="card">
     <h2 id="tasmeehTitle">٤ - التسميع بالمايك</h2>
-    <p class="note" id="micNote">الكلمات هتتخفي، وكل كلمة بتقولها صح بتظهر. اللي تغلط فيها أو تنساها هتتحمر، وفي الآخر تشوف أخطاءك كلها.</p>
+    <p class="note" id="micNote">الكلمات هتتخفي، وكل كلمة بتقولها صح بتظهر. اللي تغلط فيها أو تنساها هتتحمر، وفي الآخر تشوف أخطاءك كلها. الزرار التاني بيسجّل صوتك ويحلله على خادم أدق - بياخد ثواني بعد ما توقف.</p>
     <div class="row" style="margin-top:10px">
       <button class="btn big" id="recBtn">ابدأ التسميع</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn big ghost" id="rec2Btn">سجّل وسمّع بدقة أعلى</button>
     </div>
     <div class="status" id="recStatus"></div>
     <div class="status" id="heardLive" style="min-height:22px;opacity:.65"></div>
@@ -305,6 +308,40 @@ $('recBtn').onclick=function(){
   state.recActive=true;$('recBtn').textContent='إنهاء التسميع';$('recBtn').classList.add('rec');updateStatus();
 };
 function stopRec(){state.recActive=false;if(rec){try{rec.stop()}catch(e){}rec=null}$('recBtn').textContent='ابدأ التسميع';$('recBtn').classList.remove('rec')}
+var mediaRec=null,recChunks=[];
+$('rec2Btn').onclick=function(){
+  if(mediaRec&&mediaRec.state==='recording'){mediaRec.stop();return}
+  if(state.recActive){showErr('أنهي التسميع المباشر الأول.');return}
+  if(!navigator.mediaDevices||!window.MediaRecorder){showErr('المتصفح ده مش بيدعم التسجيل.');return}
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+    recChunks=[];
+    try{mediaRec=new MediaRecorder(st)}catch(e){showErr('التسجيل مش متاح هنا.');st.getTracks().forEach(function(t){t.stop()});return}
+    mediaRec.ondataavailable=function(e){if(e.data&&e.data.size)recChunks.push(e.data)};
+    mediaRec.onstop=function(){
+      st.getTracks().forEach(function(t){t.stop()});
+      analyzeRecording(new Blob(recChunks,{type:(mediaRec.mimeType||'audio/mp4')}));
+    };
+    state.tokens.forEach(function(t){t.state='hid';t.heard='';t.counted=false});
+    state.ptr=0;state.tptr=0;pend=[];$('heardLive').textContent='';
+    applyMode('hide');
+    mediaRec.start();
+    $('rec2Btn').textContent='إنهاء وتحليل';$('rec2Btn').classList.add('rec');
+    $('recStatus').innerHTML='جاري التسجيل... اقرأ من حفظك، وبعدين اضغط إنهاء وتحليل';
+  }).catch(function(){showErr('الميكروفون محتاج إذن. اسمح بالوصول للمايك وحاول تاني.')});
+};
+function analyzeRecording(blob){
+  $('recStatus').innerHTML='جاري تحليل التسجيل... ثواني وتظهر النتيجة';
+  fetch('https://musammi-asr.musammi-asr.workers.dev/transcribe',{method:'POST',headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    $('rec2Btn').textContent='سجّل وسمّع بدقة أعلى';$('rec2Btn').classList.remove('rec');
+    if(!d||d.error||!d.text){showErr('التحليل ما طلعش نص. حاول تسجل من قريب وبصوت واضح.');$('recStatus').innerHTML='';return}
+    d.text.trim().split(/\s+/).forEach(function(w){processWord(w,true)});
+    while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
+    finishRec();
+  })
+  .catch(function(){$('rec2Btn').textContent='سجّل وسمّع بدقة أعلى';$('rec2Btn').classList.remove('rec');showErr('مشكلة في الاتصال. تأكد من النت وحاول تاني.');$('recStatus').innerHTML=''});
+}
 function finishRec(){
   while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
   $('heardLive').textContent='';
