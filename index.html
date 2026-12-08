@@ -337,15 +337,20 @@ function encodeWav(pcm,rate){
   for(var i=0;i<pcm.length;i++)v.setInt16(44+i*2,pcm[i],true);
   return new Blob([buf],{type:'audio/wav'});
 }
-function takeChunk(ss,samples){
-  var out=new Float32Array(samples),off=0,i;
-  while(off<samples&&ss.bufs.length){
-    var b=ss.bufs[0],need=samples-off;
-    if(b.length<=need){out.set(b.subarray(0,b.length),off);off+=b.length;ss.bufs.shift()}
-    else{out.set(b.subarray(0,need),off);ss.bufs[0]=b.subarray(need);off+=need}
+function readRange(ss,start,count){
+  var out=new Float32Array(count),copied=0,pos=0,bi=0;
+  while(copied<count&&bi<ss.bufs.length){
+    var b=ss.bufs[bi],bEnd=pos+b.length;
+    if(bEnd>start){
+      var sInB=Math.max(0,start-pos),takeN=Math.min(b.length-sInB,count-copied);
+      out.set(b.subarray(sInB,sInB+takeN),copied);copied+=takeN;
+    }
+    pos=bEnd;bi++;
   }
-  ss.len-=samples;
-  var rate=ss.rate,target=Math.round(samples*16000/rate),res=new Int16Array(target);
+  return out;
+}
+function resamplePcm(out,rate){
+  var target=Math.round(out.length*16000/rate),res=new Int16Array(target),i;
   for(i=0;i<target;i++){
     var pos=i*rate/16000,idx=Math.floor(pos),frac=pos-idx;
     var a=out[Math.min(idx,out.length-1)]||0,b2=out[Math.min(idx+1,out.length-1)]||0;
@@ -354,25 +359,31 @@ function takeChunk(ss,samples){
   }
   return res;
 }
-function pumpChunk(){
-  var ss=streamS;
-  if(!ss||ss.inflight)return;
-  var need=Math.round(ss.rate*5);
-  var flushing=ss.stop&&ss.len>=Math.round(ss.rate*0.8);
-  if(ss.len<need&&!flushing){
-    if(ss.stop&&!ss.inflight&&ss.len<Math.round(ss.rate*0.8)){streamS=null;finishRec('record')}
-    return;
-  }
-  var take=flushing&&ss.len<need?ss.len:need;
+function sendWindow(ss,start,count){
   ss.inflight=true;
-  var pcm=takeChunk(ss,take);
+  var W=start/ss.rate;
+  var pcm=resamplePcm(readRange(ss,start,count),ss.rate);
   fetch('https://musammi-asr.musammi-asr.workers.dev/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:encodeWav(pcm,16000)})
   .then(function(r){return r.json()})
   .then(function(d){
     ss.inflight=false;
     if(d&&d.text){
-      var words=d.text.trim().split(/\s+/).filter(function(w){return w&&/[^\s\u064B-\u065F\u0670]/.test(w)});
-      words.forEach(function(w){processWord(w,true)});
+      var sg=d.segments&&d.segments.length?d.segments[0]:null;
+      var uncertain=sg&&((sg.avg_logprob!==undefined&&sg.avg_logprob<-1.0)||(sg.no_speech_prob!==undefined&&sg.no_speech_prob>0.6));
+      var prevLive=state.liveMode;
+      if(uncertain)state.liveMode=true;
+      var wd=sg&&sg.words&&sg.words.length?sg.words:null;
+      if(wd){
+        wd.forEach(function(w){
+          var gs=W+(w.start||0);
+          if(gs<ss.fedUpto-0.01)return;
+          var t=(w.word||'').trim();
+          if(t&&/[^\s\u064B-\u065F\u0670]/.test(t)){processWord(t,true);ss.fedUpto=Math.max(ss.fedUpto,W+(w.end||0))}
+        });
+      }else{
+        d.text.trim().split(/\s+/).forEach(function(t){if(t)processWord(t,true)});
+      }
+      state.liveMode=prevLive;
       $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
     }
     pumpChunk();
@@ -382,6 +393,18 @@ function pumpChunk(){
     if(ss.fails>=3){showErr('مشكلة في الاتصال. تأكد من النت وحاول تاني.');stopStreaming();return}
     pumpChunk();
   });
+}
+function pumpChunk(){
+  var ss=streamS;
+  if(!ss||ss.inflight)return;
+  if(ss.flushed){streamS=null;finishRec('record');return}
+  var win=Math.round(ss.rate*5),step=Math.round(ss.rate*3),avail=ss.len-ss.winStart;
+  if(avail>=win){sendWindow(ss,ss.winStart,win);ss.winStart+=step;return}
+  if(ss.stop){
+    if(avail>=Math.round(ss.rate*0.8))sendWindow(ss,ss.winStart,avail);
+    ss.flushed=true;
+    if(!ss.inflight){streamS=null;finishRec('record')}
+  }
 }
 function stopStreaming(flush){
   var ss=streamS;if(!ss)return;
@@ -405,7 +428,7 @@ $('rec2Btn').onclick=function(){
     applyMode('hide');
     var AC=window.AudioContext||window.webkitAudioContext;
     var ctx=new AC(),srcN=ctx.createMediaStreamSource(st),proc=ctx.createScriptProcessor(4096,1,1);
-    streamS={st:st,ctx:ctx,src:srcN,proc:proc,bufs:[],len:0,rate:ctx.sampleRate,inflight:false,stop:false,fails:0};
+    streamS={st:st,ctx:ctx,src:srcN,proc:proc,bufs:[],len:0,winStart:0,fedUpto:0,flushed:false,rate:ctx.sampleRate,inflight:false,stop:false,fails:0};
     proc.onaudioprocess=function(e){
       var ss=streamS;if(!ss)return;
       var d=e.inputBuffer.getChannelData(0),copy=new Float32Array(d.length);copy.set(d);
