@@ -360,8 +360,8 @@ function resamplePcm(out,rate){
   return res;
 }
 function snapDip(ss,planned){
-  var range=Math.round(ss.rate*0.7),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
-  var lo=Math.max(0,planned-range),hi=Math.min(ss.len,planned+Math.round(ss.rate*0.1));
+  var range=Math.round(ss.rate*0.8),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
+  var lo=Math.max(0,planned-range),hi=Math.min(ss.len,planned+range);
   for(var c=lo;c<hi;c+=bk){
     var seg=readRange(ss,c,Math.min(bk,ss.len-c)),e=0,i;
     for(i=0;i<seg.length;i++)e+=seg[i]*seg[i];
@@ -408,18 +408,16 @@ function pumpChunk(){
   var ss=streamS;
   if(!ss||ss.inflight)return;
   if(ss.flushed){streamS=null;finishRec('record');return}
-  var win=Math.round(ss.rate*5),step=Math.round(ss.rate*3),avail=ss.len-ss.winStart;
-  if(avail>=win){
-    var P=ss.winStart,A=snapDip(ss,P);
-    sendWindow(ss,A,Math.min(win,ss.len-A),P/ss.rate,(P+step)/ss.rate);
-    ss.winStart=P+step;
+  var target=Math.round(ss.rate*5),avail=ss.len-ss.winStart;
+  if(avail>=target){
+    var end=snapDip(ss,ss.winStart+target);
+    if(end<=ss.winStart)end=ss.winStart+target;
+    sendWindow(ss,ss.winStart,end-ss.winStart,0,1e9);
+    ss.winStart=end;
     return;
   }
   if(ss.stop){
-    if(avail>=Math.round(ss.rate*0.3)){
-      var Pf=ss.winStart,Af=snapDip(ss,Pf);
-      sendWindow(ss,Af,ss.len-Af,Pf/ss.rate,1e9);
-    }
+    if(avail>=Math.round(ss.rate*0.3))sendWindow(ss,ss.winStart,avail,0,1e9);
     ss.flushed=true;
     if(!ss.inflight){streamS=null;finishRec('record')}
   }
