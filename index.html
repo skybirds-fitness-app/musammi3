@@ -357,7 +357,7 @@ function takeChunk(ss,samples){
 function pumpChunk(){
   var ss=streamS;
   if(!ss||ss.inflight)return;
-  var need=Math.round(ss.rate*3);
+  var need=Math.round(ss.rate*5);
   var flushing=ss.stop&&ss.len>=Math.round(ss.rate*0.8);
   if(ss.len<need&&!flushing){
     if(ss.stop&&!ss.inflight&&ss.len<Math.round(ss.rate*0.8)){streamS=null;finishRec('record')}
