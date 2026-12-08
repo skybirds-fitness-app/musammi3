@@ -359,7 +359,17 @@ function resamplePcm(out,rate){
   }
   return res;
 }
-function sendWindow(ss,start,count){
+function snapDip(ss,planned){
+  var range=Math.round(ss.rate*0.7),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
+  var lo=Math.max(0,planned-range),hi=Math.min(ss.len,planned+Math.round(ss.rate*0.1));
+  for(var c=lo;c<hi;c+=bk){
+    var seg=readRange(ss,c,Math.min(bk,ss.len-c)),e=0,i;
+    for(i=0;i<seg.length;i++)e+=seg[i]*seg[i];
+    if(e<bestE){bestE=e;best=c}
+  }
+  return best;
+}
+function sendWindow(ss,start,count,commitFrom,commitTo){
   ss.inflight=true;
   var W=start/ss.rate;
   var pcm=resamplePcm(readRange(ss,start,count),ss.rate);
@@ -369,16 +379,16 @@ function sendWindow(ss,start,count){
     ss.inflight=false;
     if(d&&d.text){
       var sg=d.segments&&d.segments.length?d.segments[0]:null;
-      var uncertain=sg&&((sg.avg_logprob!==undefined&&sg.avg_logprob<-1.0)||(sg.no_speech_prob!==undefined&&sg.no_speech_prob>0.6));
+      var uncertain=sg&&((sg.avg_logprob!==undefined&&sg.avg_logprob<-0.8)||(sg.no_speech_prob!==undefined&&sg.no_speech_prob>0.5));
       var prevLive=state.liveMode;
       if(uncertain)state.liveMode=true;
       var wd=sg&&sg.words&&sg.words.length?sg.words:null;
       if(wd){
         wd.forEach(function(w){
-          var gs=W+(w.start||0);
-          if(gs<ss.fedUpto-0.01)return;
+          var gs=W+(w.start||0),ge=W+(w.end||0),mid=(gs+ge)/2;
+          if(mid<commitFrom||mid>=commitTo)return;
           var t=(w.word||'').trim();
-          if(t&&/[^\s\u064B-\u065F\u0670]/.test(t)){processWord(t,true);ss.fedUpto=Math.max(ss.fedUpto,W+(w.end||0))}
+          if(t&&/[^\s\u064B-\u065F\u0670]/.test(t))processWord(t,true);
         });
       }else{
         d.text.trim().split(/\s+/).forEach(function(t){if(t)processWord(t,true)});
@@ -399,9 +409,17 @@ function pumpChunk(){
   if(!ss||ss.inflight)return;
   if(ss.flushed){streamS=null;finishRec('record');return}
   var win=Math.round(ss.rate*5),step=Math.round(ss.rate*3),avail=ss.len-ss.winStart;
-  if(avail>=win){sendWindow(ss,ss.winStart,win);ss.winStart+=step;return}
+  if(avail>=win){
+    var P=ss.winStart,A=snapDip(ss,P);
+    sendWindow(ss,A,Math.min(win,ss.len-A),P/ss.rate,(P+step)/ss.rate);
+    ss.winStart=P+step;
+    return;
+  }
   if(ss.stop){
-    if(avail>=Math.round(ss.rate*0.8))sendWindow(ss,ss.winStart,avail);
+    if(avail>=Math.round(ss.rate*0.3)){
+      var Pf=ss.winStart,Af=snapDip(ss,Pf);
+      sendWindow(ss,Af,ss.len-Af,Pf/ss.rate,1e9);
+    }
     ss.flushed=true;
     if(!ss.inflight){streamS=null;finishRec('record')}
   }
