@@ -147,7 +147,7 @@ var $=function(id){return document.getElementById(id)};
 var state={tokens:[],ayahs:[],isQuran:false,title:'',ptr:0,mode:'show',recActive:false};
 var AR='٠١٢٣٤٥٦٧٨٩';
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;var m=a.length,n=b.length,i,j,d=[];for(i=0;i<=m;i++)d[i]=[i];for(j=0;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a.charAt(i-1)===b.charAt(j-1)?0:1));return d[m][n]}
-function sim(a,b){if(a===b)return true;if(a.length<3||b.length<3)return false;return lev(a,b)<=(Math.max(a.length,b.length)>=5?2:1)}
+function sim(a,b){if(a===b)return true;if(a.length<3||b.length<3)return false;var d=lev(a,b);if(d<=1)return true;if(d===2&&Math.min(a.length,b.length)>=7)return true;return false}
 
 function toAr(n){return String(n).replace(/\d/g,function(d){return AR[+d]})}
 function norm(s){return s.replace(/[ً-ٰٟۖ-ۭـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^ء-ي ]/g,' ').replace(/\s+/g,' ').trim()}
@@ -247,7 +247,7 @@ function processWord(raw,final){
   for(j=state.ptr;j<lim;j++){
     if(state.tokens[j].state!=='hid')continue;
     if(sim(w,norm(state.tokens[j].w))){
-      for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong','');
+      for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong',(j-state.ptr===1&&pend.length)?pend[0]:'');
       setTok(j,'rev');state.ptr=j+1;pend=[];
       var el=$('w'+j);if(el){var r=el.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-60)el.scrollIntoView({block:'center'})}
       updateStatus();return;
