@@ -13,6 +13,8 @@
 body{font-family:'Cairo',sans-serif;background:linear-gradient(160deg,#0c211c 0%,#123128 55%,#0c211c 100%);color:var(--ink);min-height:100%;padding:0 0 60px}
 .wrap{max-width:760px;margin:0 auto;padding:18px 16px}
 header{text-align:center;padding:26px 10px 18px}
+.dateline{color:var(--dim);font-size:13px;margin-bottom:8px}
+.dateline b{color:var(--gold);font-weight:700}
 header h1{font-size:40px;font-weight:900;color:var(--gold);letter-spacing:.5px}
 header p{color:var(--dim);margin-top:4px;font-size:15px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
@@ -65,7 +67,17 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
 </head>
 <body>
 <div class="wrap">
-<header><h1>المُسمِّع</h1><p>احفظ، راجع، وسمّع غيبًا - مع تلاوة الشيخ الحصري</p></header>
+<header><div class="dateline" id="dateLine"></div><h1>المُسمِّع</h1><p>احفظ، راجع، وسمّع غيبًا - مع تلاوة الشيخ الحصري</p></header>
+<script>
+(function(){
+  try{
+    var d=new Date();
+    var h=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d);
+    var g=new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long',year:'numeric'}).format(d);
+    document.getElementById('dateLine').innerHTML='<b>'+h+'</b> &middot; '+g+' م';
+  }catch(e){}
+})();
+</script>
 
 <div class="card" id="setupCard">
   <h2>١ - اختر النص</h2>
