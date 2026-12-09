@@ -352,12 +352,12 @@ function resamplePcm(out,rate){
   return res;
 }
 function snapDip(ss,planned){
-  var range=Math.round(ss.rate*0.5),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
+  var range=Math.round(ss.rate*1.0),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.06),wdt=Math.round(ss.rate*0.12);
   var lo=Math.max(0,planned-range),hi=Math.min(ss.len,planned+range);
   for(var c=lo;c<hi;c+=bk){
-    var seg=readRange(ss,c,Math.min(bk,ss.len-c)),e=0,i;
+    var seg=readRange(ss,c,Math.min(wdt,ss.len-c)),e=0,i;
     for(i=0;i<seg.length;i++)e+=seg[i]*seg[i];
-    if(e<bestE){bestE=e;best=c}
+    if(e<bestE){bestE=e;best=c+wdt}
   }
   return best;
 }
@@ -407,7 +407,7 @@ function applyWindowResult(ss,d,W,commitFrom,commitTo){
   state.liveMode=prevLive;
   $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
 }
-var WIN_SEC=2.2,MAX_INFLIGHT=3;
+var WIN_SEC=5,MAX_INFLIGHT=3;
 function pumpChunk(){
   var ss=streamS;
   if(!ss)return;
