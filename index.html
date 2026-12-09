@@ -407,7 +407,7 @@ function applyWindowResult(ss,d,W,commitFrom,commitTo){
   state.liveMode=prevLive;
   $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
 }
-var WIN_SEC=5,MAX_INFLIGHT=3;
+var WIN_SEC=5,MAX_INFLIGHT=5;
 function pumpChunk(){
   var ss=streamS;
   if(!ss)return;
