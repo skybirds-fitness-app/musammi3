@@ -43,7 +43,7 @@ textarea{width:100%;min-height:120px;line-height:1.9}
 .w{display:inline-block;border-radius:6px;padding:0 1px;transition:background .25s,color .25s}
 .w.hid{color:transparent;text-shadow:0 0 9px rgba(60,60,50,.55);user-select:none}
 .w.rev{color:var(--paper-ink);text-shadow:none}
-.w.wrong{color:var(--red);background:#f7ddd8;text-shadow:none}
+.w.wrong{color:#fff;background:var(--red);text-shadow:none;font-weight:700}
 .w.cur{background:#ffe9a8;color:var(--paper-ink);text-shadow:none;animation:pulse 1.2s infinite}
 .w.wk{color:rgba(60,60,50,.45);text-shadow:none}
 @keyframes pulse{50%{background:#fff3c9}}
@@ -352,12 +352,12 @@ function resamplePcm(out,rate){
   return res;
 }
 function snapDip(ss,planned){
-  var range=Math.round(ss.rate*1.0),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.06),wdt=Math.round(ss.rate*0.12);
+  var range=Math.round(ss.rate*0.5),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
   var lo=Math.max(0,planned-range),hi=Math.min(ss.len,planned+range);
   for(var c=lo;c<hi;c+=bk){
-    var seg=readRange(ss,c,Math.min(wdt,ss.len-c)),e=0,i;
+    var seg=readRange(ss,c,Math.min(bk,ss.len-c)),e=0,i;
     for(i=0;i<seg.length;i++)e+=seg[i]*seg[i];
-    if(e<bestE){bestE=e;best=c+Math.floor(wdt/2)}
+    if(e<bestE){bestE=e;best=c}
   }
   return best;
 }
@@ -407,13 +407,13 @@ function applyWindowResult(ss,d,W,commitFrom,commitTo){
   state.liveMode=prevLive;
   $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
 }
-var WIN_SEC=5,MAX_INFLIGHT=5;
+var WIN_SEC=2.2,MAX_INFLIGHT=3;
 function pumpChunk(){
   var ss=streamS;
   if(!ss)return;
   if(ss.flushed){if(!ss.inflight){streamS=null;finishRec('record')}return}
-  var target=Math.round(ss.rate*WIN_SEC),need=target+Math.round(ss.rate*1.0),avail=ss.len-ss.winStart;
-  while(avail>=need&&ss.inflight<MAX_INFLIGHT){
+  var target=Math.round(ss.rate*WIN_SEC),avail=ss.len-ss.winStart;
+  while(avail>=target&&ss.inflight<MAX_INFLIGHT){
     var end=snapDip(ss,ss.winStart+target);
     if(end<=ss.winStart)end=ss.winStart+target;
     sendWindow(ss,ss.winStart,end-ss.winStart,0,1e9,ss.seq++);
