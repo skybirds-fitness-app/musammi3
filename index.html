@@ -357,7 +357,7 @@ function snapDip(ss,planned){
   for(var c=lo;c<hi;c+=bk){
     var seg=readRange(ss,c,Math.min(wdt,ss.len-c)),e=0,i;
     for(i=0;i<seg.length;i++)e+=seg[i]*seg[i];
-    if(e<bestE){bestE=e;best=c+wdt}
+    if(e<bestE){bestE=e;best=c+Math.floor(wdt/2)}
   }
   return best;
 }
