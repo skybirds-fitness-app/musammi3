@@ -122,12 +122,12 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
   </div>
   <div class="card">
     <h2 id="tasmeehTitle">٤ - التسميع</h2>
-    <p class="note" id="micNote">الكلمات متخفية وتظهر وهي بتتقال. اضغط سجّل التسميع واقرأ من حفظك - الصوت بيتحلل أول بأول بذكاء اصطناعي متدرب على القرآن، الكلمة الصح بتظهر والغلط بيتحمر بعد ثواني من نطقها. الزرار التاني معاينة مباشرة بتكشف الكلمات لحظيًا من غير ما تحسب أخطاء.</p>
+    <p class="note" id="micNote">الكلمات متخفية وتظهر وهي بتتقال. اضغط ابدأ التسميع واقرأ من حفظك - التطبيق بيسمعك مباشرة وأنت بتقرأ، الكلمة الصح بتظهر أول بأول والكلمة الغلط بيتحمرّ على طول.</p>
     <div class="row" style="margin-top:10px">
-      <button class="btn big" id="rec2Btn">سجّل التسميع</button>
+      <button class="btn big" id="recBtn">ابدأ التسميع</button>
     </div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn big ghost" id="recBtn">تسميع مباشر سريع</button>
+    <div class="row hidden" style="margin-top:10px">
+      <button class="btn big ghost" id="rec2Btn">سجّل التسميع</button>
     </div>
     <div class="status" id="recStatus"></div>
     <div class="status" id="heardLive" style="min-height:22px;opacity:.65"></div>
@@ -257,7 +257,7 @@ function processWord(raw,final){
   for(j=state.ptr;j<lim;j++){
     if(state.tokens[j].state!=='hid')continue;
     if(sim(w,norm(state.tokens[j].w))){
-      if(!state.liveMode)for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong',(j-state.ptr===1&&pend.length)?pend[0]:'');
+      for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong',(j-state.ptr===1&&pend.length)?pend[0]:'');
       setTok(j,'rev');state.ptr=j+1;pend=[];
       var el=$('w'+j);if(el){var r=el.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-60)el.scrollIntoView({block:'center'})}
       updateStatus();return;
@@ -278,7 +278,7 @@ function processWord(raw,final){
   if(pend.length>=3&&state.ptr<state.tokens.length){
     var heardW=pend[0];pend.shift();
     if(sim(heardW,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++;updateStatus()}
-    else if(!state.liveMode){setTok(state.ptr,'wrong',heardW);beep();state.ptr++;updateStatus()}
+    else{setTok(state.ptr,'wrong',heardW);beep();state.ptr++;updateStatus()}
   }
 }
 function markTentative(i){var tk=state.tokens[i];if(tk.state!=='hid')return;var el=$('w'+i);if(el)el.className='w wk'}
@@ -317,7 +317,7 @@ $('recBtn').onclick=function(){
   try{rec.start()}catch(e){showErr('مشكلة في تشغيل الميكروفون.');return}
   state.recActive=true;state.liveMode=true;$('recBtn').textContent='إنهاء التسميع';$('recBtn').classList.add('rec');updateStatus();
 };
-function stopRec(){state.recActive=false;state.liveMode=false;if(rec){try{rec.stop()}catch(e){}rec=null}$('recBtn').textContent='تسميع مباشر سريع';$('recBtn').classList.remove('rec')}
+function stopRec(){state.recActive=false;state.liveMode=false;if(rec){try{rec.stop()}catch(e){}rec=null}$('recBtn').textContent='ابدأ التسميع';$('recBtn').classList.remove('rec')}
 var streamS=null;
 function warmASR(){
   if(window.__asrWarmed)return;window.__asrWarmed=true;
@@ -461,13 +461,6 @@ function finishRec(mode){
   if(!state.recActive)$('recStatus').innerHTML='';
   while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
   $('heardLive').textContent='';
-  if(mode==='live'){
-    var tot2=state.tokens.length,ok2=state.tokens.filter(function(t){return t.state==='rev'}).length;
-    var h2='<h2>المعاينة المباشرة</h2><div class="res-line"><span class="chip">كلمات اتكشفت: <b>'+toAr(ok2)+'</b> من <b>'+toAr(tot2)+'</b></span></div>';
-    h2+='<p class="note" style="margin-top:10px">الوضع المباشر بيكشف الكلمات بس ومش بيحسب أخطاء. عشان تعرف أخطاءك بدقة، استخدم زرار سجّل التسميع.</p>';
-    $('results').innerHTML=h2;$('results').classList.remove('hidden');$('results').scrollIntoView({behavior:'smooth'});
-    return;
-  }
   var total=state.tokens.length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length;
   var notReached=total-ok-wrong.length;
   var acc=total?Math.round(ok/total*100):0;
@@ -475,7 +468,7 @@ function finishRec(mode){
   if(wrong.length){h+='<p class="note" style="margin:8px 0">الكلمات اللي محتاجة مراجعة:</p><div class="res-line">';
     wrong.forEach(function(t){h+='<span class="chip"><span class="x">'+t.w+'</span>'+(t.heard?'<br><span class="h">اتسمع: '+t.heard+'</span>':'<br><span class="h">اتخطّيت</span>')+'</span>'});
     h+='</div>'}else{h+='<p class="note" style="color:var(--gold)">ممتاز! مفيش أخطاء مسجلة.</p>'}
-  h+='<p class="note" style="margin-top:10px">التحليل اتعمل بمقارنة تسجيل صوتك بنص الآيات. لو حاسس إن في كلمة اتحمرّت غلط، سجّلها تاني بصوت أوضح.</p>';
+  h+='<p class="note" style="margin-top:10px">النتيجة اتعملت بمقارنة اللي اتسمع وأنت بتقرأ بنص الآيات. لو حاسس إن في كلمة اتحمرّت غلط، اقرأها تاني بصوت أوضح.</p>';
   $('results').innerHTML=h;$('results').classList.remove('hidden');$('results').scrollIntoView({behavior:'smooth'});
 }
 
