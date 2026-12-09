@@ -412,8 +412,8 @@ function pumpChunk(){
   var ss=streamS;
   if(!ss)return;
   if(ss.flushed){if(!ss.inflight){streamS=null;finishRec('record')}return}
-  var target=Math.round(ss.rate*WIN_SEC),avail=ss.len-ss.winStart;
-  while(avail>=target&&ss.inflight<MAX_INFLIGHT){
+  var target=Math.round(ss.rate*WIN_SEC),need=target+Math.round(ss.rate*1.0),avail=ss.len-ss.winStart;
+  while(avail>=need&&ss.inflight<MAX_INFLIGHT){
     var end=snapDip(ss,ss.winStart+target);
     if(end<=ss.winStart)end=ss.winStart+target;
     sendWindow(ss,ss.winStart,end-ss.winStart,0,1e9,ss.seq++);
