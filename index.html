@@ -257,7 +257,8 @@ function processWord(raw,final){
   for(j=state.ptr;j<lim;j++){
     if(state.tokens[j].state!=='hid')continue;
     if(sim(w,norm(state.tokens[j].w))){
-      for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong',(j-state.ptr===1&&pend.length)?pend[0]:'');
+      if(!state.deferSkip)for(k=state.ptr;k<j;k++)if(state.tokens[k].state==='hid')setTok(k,'wrong',(j-state.ptr===1&&pend.length)?pend[0]:'');
+      state.deferSkip=false;
       setTok(j,'rev');state.ptr=j+1;pend=[];
       var el=$('w'+j);if(el){var r=el.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-60)el.scrollIntoView({block:'center'})}
       updateStatus();return;
@@ -360,7 +361,7 @@ function sendWindow(ss,start,count,commitFrom,commitTo){
       var sg=d.segments&&d.segments.length?d.segments[0]:null;
       var uncertain=sg&&((sg.avg_logprob!==undefined&&sg.avg_logprob<-0.8)||(sg.no_speech_prob!==undefined&&sg.no_speech_prob>0.5));
       var prevLive=state.liveMode;
-      if(uncertain)state.liveMode=true;
+      if(uncertain){state.liveMode=true;state.deferSkip=true}
       var wd=sg&&sg.words&&sg.words.length?sg.words:null;
       if(wd){
         wd.forEach(function(w){
@@ -419,7 +420,7 @@ function toggleStreaming(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr('المتصفح ده مش بيدعم التسجيل.');return}
   navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
     state.tokens.forEach(function(t){t.state='hid';t.heard='';t.counted=false});
-    state.ptr=0;state.tptr=0;pend=[];state.liveMode=false;$('heardLive').textContent='';
+    state.ptr=0;state.tptr=0;pend=[];state.liveMode=false;state.deferSkip=false;$('heardLive').textContent='';
     applyMode('hide');
     var AC=window.AudioContext||window.webkitAudioContext;
     var ctx=new AC(),srcN=ctx.createMediaStreamSource(st),proc=ctx.createScriptProcessor(4096,1,1);
