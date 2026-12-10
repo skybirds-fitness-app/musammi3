@@ -14,6 +14,7 @@ body{font-family:'Cairo',sans-serif;background:linear-gradient(160deg,#0c211c 0%
 .wrap{max-width:760px;margin:0 auto;padding:18px 16px}
 header{text-align:center;padding:26px 10px 18px}
 .dateline{color:var(--dim);font-size:13px;margin-bottom:8px}
+.rtt{color:var(--dim);font-size:12px;text-align:center;margin-top:2px;min-height:14px}
 .dateline b{color:var(--gold);font-weight:700}
 header h1{font-size:40px;font-weight:900;color:var(--gold);letter-spacing:.5px}
 header p{color:var(--dim);margin-top:4px;font-size:15px}
@@ -142,6 +143,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
       <button class="btn big ghost" id="rec2Btn">سجّل التسميع</button>
     </div>
     <div class="status" id="recStatus"></div>
+    <div class="rtt" id="rttLine"></div>
     <div class="status" id="heardLive" style="min-height:22px;opacity:.65"></div>
   </div>
   <div class="paper" id="paper"></div>
@@ -311,6 +313,7 @@ var pendI='';
 function updateStatus(){var p=Math.max(state.ptr,state.tptr||0);$('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(p)+'</b> من <b>'+toAr(state.tokens.length)+'</b>'}
 function stopRec(){state.recActive=false;state.liveMode=false;if(rec){try{rec.stop()}catch(e){}rec=null}$('recBtn').textContent='ابدأ التسميع';$('recBtn').classList.remove('rec')}
 var streamS=null;
+function pingASR(){try{var sil=new Int16Array(8000);fetch('https://musammi-asr.musammi-asr.workers.dev/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:encodeWav(sil,16000)}).catch(function(){})}catch(e){}}
 function warmASR(){
   if(window.__asrWarmed)return;window.__asrWarmed=true;
   try{
@@ -352,7 +355,7 @@ function resamplePcm(out,rate){
   return res;
 }
 function snapDip(ss,planned){
-  var range=Math.round(ss.rate*0.5),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
+  var range=Math.round(ss.rate*0.8),best=planned,bestE=1e18,bk=Math.round(ss.rate*0.05);
   var lo=Math.max(0,planned-range),hi=Math.min(ss.len,planned+range);
   for(var c=lo;c<hi;c+=bk){
     var seg=readRange(ss,c,Math.min(bk,ss.len-c)),e=0,i;
@@ -361,66 +364,57 @@ function snapDip(ss,planned){
   }
   return best;
 }
-function sendWindow(ss,start,count,commitFrom,commitTo,seq){
-  ss.inflight++;
+function sendWindow(ss,start,count,commitFrom,commitTo){
+  ss.inflight=true;
   var W=start/ss.rate;
   var pcm=resamplePcm(readRange(ss,start,count),ss.rate);
+  var t0=Date.now();
   fetch('https://musammi-asr.musammi-asr.workers.dev/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:encodeWav(pcm,16000)})
   .then(function(r){return r.json()})
   .then(function(d){
-    ss.inflight--;
-    ss.results[seq]={d:d,W:W,commitFrom:commitFrom,commitTo:commitTo};
-    drainResults(ss);
+    ss.inflight=false;
+    var rl=$('rttLine');if(rl)rl.textContent='استجابة الخادم: '+toAr(Math.round((Date.now()-t0)/100)/10)+' ث';
+    if(d&&d.text){
+      var sg=d.segments&&d.segments.length?d.segments[0]:null;
+      var uncertain=sg&&((sg.avg_logprob!==undefined&&sg.avg_logprob<-0.8)||(sg.no_speech_prob!==undefined&&sg.no_speech_prob>0.5));
+      var prevLive=state.liveMode;
+      if(uncertain){state.liveMode=true;state.deferSkip=true}
+      var wd=sg&&sg.words&&sg.words.length?sg.words:null;
+      if(wd){
+        wd.forEach(function(w){
+          var gs=W+(w.start||0),ge=W+(w.end||0),mid=(gs+ge)/2;
+          if(mid<commitFrom||mid>=commitTo)return;
+          var t=(w.word||'').trim();
+          if(t&&/[^\s\u064B-\u065F\u0670]/.test(t))processWord(t,true);
+        });
+      }else{
+        d.text.trim().split(/\s+/).forEach(function(t){if(t)processWord(t,true)});
+      }
+      state.liveMode=prevLive;
+      $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
+    }
     pumpChunk();
   })
   .catch(function(){
-    ss.inflight--;ss.fails=(ss.fails||0)+1;
-    ss.results[seq]={d:null,W:W,commitFrom:commitFrom,commitTo:commitTo};
-    drainResults(ss);
+    ss.inflight=false;ss.fails=(ss.fails||0)+1;
     if(ss.fails>=3){showErr('مشكلة في الاتصال. تأكد من النت وحاول تاني.');stopStreaming();return}
     pumpChunk();
   });
 }
-function drainResults(ss){
-  while(ss.results[ss.nextApply]!==undefined){
-    var r=ss.results[ss.nextApply];delete ss.results[ss.nextApply];ss.nextApply++;
-    if(r.d&&r.d.text)applyWindowResult(ss,r.d,r.W,r.commitFrom,r.commitTo);
-    else if(!r.d)state.deferSkip=true;
-  }
-}
-function applyWindowResult(ss,d,W,commitFrom,commitTo){
-  var sg=d.segments&&d.segments.length?d.segments[0]:null;
-  var uncertain=sg&&((sg.avg_logprob!==undefined&&sg.avg_logprob<-0.8)||(sg.no_speech_prob!==undefined&&sg.no_speech_prob>0.5));
-  var prevLive=state.liveMode;
-  if(uncertain){state.liveMode=true;state.deferSkip=true}
-  var wd=sg&&sg.words&&sg.words.length?sg.words:null;
-  if(wd){
-    wd.forEach(function(w){
-      var gs=W+(w.start||0),ge=W+(w.end||0),mid=(gs+ge)/2;
-      if(mid<commitFrom||mid>=commitTo)return;
-      var t=(w.word||'').trim();
-      if(t&&/[^\s\u064B-\u065F\u0670]/.test(t))processWord(t,true);
-    });
-  }else{
-    d.text.trim().split(/\s+/).forEach(function(t){if(t)processWord(t,true)});
-  }
-  state.liveMode=prevLive;
-  $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
-}
-var WIN_SEC=2.2,MAX_INFLIGHT=3;
 function pumpChunk(){
   var ss=streamS;
-  if(!ss)return;
-  if(ss.flushed){if(!ss.inflight){streamS=null;finishRec('record')}return}
-  var target=Math.round(ss.rate*WIN_SEC),avail=ss.len-ss.winStart;
-  while(avail>=target&&ss.inflight<MAX_INFLIGHT){
+  if(!ss||ss.inflight)return;
+  if(ss.flushed){streamS=null;finishRec('record');return}
+  var target=Math.round(ss.rate*5),avail=ss.len-ss.winStart;
+  if(avail>=target){
     var end=snapDip(ss,ss.winStart+target);
     if(end<=ss.winStart)end=ss.winStart+target;
-    sendWindow(ss,ss.winStart,end-ss.winStart,0,1e9,ss.seq++);
-    ss.winStart=end;avail=ss.len-ss.winStart;
+    sendWindow(ss,ss.winStart,end-ss.winStart,0,1e9);
+    ss.winStart=end;
+    return;
   }
-  if(ss.stop&&ss.inflight<MAX_INFLIGHT){
-    if(avail>=Math.round(ss.rate*0.3)){sendWindow(ss,ss.winStart,avail,0,1e9,ss.seq++);ss.winStart=ss.len}
+  if(ss.stop){
+    if(avail>=Math.round(ss.rate*0.3))sendWindow(ss,ss.winStart,avail,0,1e9);
     ss.flushed=true;
     if(!ss.inflight){streamS=null;finishRec('record')}
   }
@@ -441,6 +435,7 @@ function stopStreaming(flush,silent){
 function toggleStreaming(){
   if(streamS){stopStreaming(true);return}
   if(state.recActive){showErr('أنهي المعاينة المباشرة الأول.');return}
+  pingASR();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr('المتصفح ده مش بيدعم التسجيل.');return}
   navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
     state.tokens.forEach(function(t){t.state='hid';t.heard='';t.counted=false});
@@ -448,8 +443,8 @@ function toggleStreaming(){
     applyMode('hide');
     var AC=window.AudioContext||window.webkitAudioContext;
     var ctx=new AC(),srcN=ctx.createMediaStreamSource(st),proc=ctx.createScriptProcessor(4096,1,1);
-    streamS={st:st,ctx:ctx,src:srcN,proc:proc,bufs:[],len:0,winStart:0,fedUpto:0,flushed:false,rate:ctx.sampleRate,inflight:0,stop:false,fails:0,results:{},nextApply:0,seq:0};
-    streamS.warm=setInterval(function(){try{var sil=new Int16Array(8000);fetch('https://musammi-asr.musammi-asr.workers.dev/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:encodeWav(sil,16000)}).catch(function(){})}catch(e){}},12000);
+    streamS={st:st,ctx:ctx,src:srcN,proc:proc,bufs:[],len:0,winStart:0,fedUpto:0,flushed:false,rate:ctx.sampleRate,inflight:false,stop:false,fails:0};
+    streamS.warm=setInterval(pingASR,20000);
     proc.onaudioprocess=function(e){
       var ss=streamS;if(!ss)return;
       var d=e.inputBuffer.getChannelData(0),copy=new Float32Array(d.length);copy.set(d);
