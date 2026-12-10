@@ -6,6 +6,7 @@ window.MusammiEngine = (function () {
   'use strict';
 
   var BASE = window.MUSAMMI_ONDEVICE_BASE || '';
+  if (BASE && BASE.charAt(BASE.length - 1) !== '/') BASE += '/';
   var MODEL_FILE = BASE + 'zipformer_p_arabic_v3.int8.onnx';
   var TOKENS_FILE = BASE + 'quran_tokens.txt';
   var WASM_MAIN = BASE + 'sherpa-onnx-wasm-main-asr.js';

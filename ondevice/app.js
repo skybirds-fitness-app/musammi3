@@ -188,7 +188,7 @@
       $('dlWrap').classList.add('hidden');
       var loadS = (performance.now() - t0) / 1000;
       MusammiEngine.start(state.tokens.map(function (t) { return t.w; }), { skeletonHook: stubHook });
-      return fetch((window.MUSAMMI_ONDEVICE_BASE ? window.MUSAMMI_ONDEVICE_BASE + '/../' : '../') + 'test-audio.wav').then(function (r) { return r.arrayBuffer(); }).then(function (wb) {
+      return fetch((window.MUSAMMI_ONDEVICE_BASE ? window.MUSAMMI_ONDEVICE_BASE.replace(/\/?$/, '/') + '../' : '../') + 'test-audio.wav').then(function (r) { return r.arrayBuffer(); }).then(function (wb) {
         var ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
         return ac.decodeAudioData(wb);
       }).then(function (abuf) {
