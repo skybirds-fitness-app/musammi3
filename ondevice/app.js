@@ -91,7 +91,10 @@
   }
 
   // ---------- device-mode recitation ----------
+  var starting = false;
   function startDevice() {
+    if (starting) return;
+    starting = true;
     state.tokens.forEach(function (t) { t.state = 'hid'; t.heard = ''; t.counted = false; });
     state.ptr = 0; state.tptr = 0; hq = [];
     $('heardLive').textContent = '';
@@ -106,6 +109,7 @@
       MusammiEngine.start(state.tokens.map(function (t) { return t.w; }), { skeletonHook: stubHook });
       return navigator.mediaDevices.getUserMedia({ audio: true });
     }).then(function (st) {
+      starting = false;
       var AC = window.AudioContext || window.webkitAudioContext;
       var ctx = new AC();
       var srcN = ctx.createMediaStreamSource(st);
@@ -138,6 +142,7 @@
       $('recStatus').innerHTML = 'جاري الاستماع على جهازك... اقرأ من حفظك، الكلمات هتظهر خلال ثانية من نطقها';
       $('rttLine').textContent = 'المعالجة على جهازك — لا يحتاج إنترنت';
     }).catch(function (err) {
+      starting = false;
       btn.disabled = false;
       $('dlWrap').classList.add('hidden');
       if (err && err.name === 'NotAllowedError') showErr('الميكروفون محتاج إذن. اسمح بالوصول للمايك وحاول تاني.');
