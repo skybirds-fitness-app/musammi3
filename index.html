@@ -405,8 +405,8 @@ function pumpChunk(){
   var ss=streamS;
   if(!ss||ss.inflight)return;
   if(ss.flushed){streamS=null;finishRec('record');return}
-  var target=Math.round(ss.rate*5),avail=ss.len-ss.winStart;
-  if(avail>=target){
+  var target=Math.round(ss.rate*5),need=target+Math.round(ss.rate*0.8),avail=ss.len-ss.winStart;
+  if(avail>=need){
     var end=snapDip(ss,ss.winStart+target);
     if(end<=ss.winStart)end=ss.winStart+target;
     sendWindow(ss,ss.winStart,end-ss.winStart,0,1e9);
