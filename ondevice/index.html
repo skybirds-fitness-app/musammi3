@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ondevice ASR test — zipformer_p_arabic_v3 (streaming CTC)</title>
+</head>
+<body>
+<pre id="log">starting…
+</pre>
+<script>
+'use strict';
+window.Module = window.Module || {};
+Module.locateFile = function (p) { return p; }; // wasm colocated with this page
+Module.printErr = function (t) { console.error('[wasm]', t); };
+Module.onAbort = function (w) { log('WASM ABORTED: ' + w); window.__fatal = String(w); };
+Module.onRuntimeInitialized = function () { window.__wasmReady = true; log('wasm runtime ready'); };
+
+function log(s) {
+  document.getElementById('log').textContent += s + '\n';
+  console.log(s);
+}
+
+window.__results = null;
+
+async function main() {
+  try {
+    log('ua: ' + navigator.userAgent);
+    log('fetching model + tokens…');
+    const tFetch = performance.now();
+    const [mb, tb] = await Promise.all([
+      fetch('zipformer_p_arabic_v3.int8.onnx').then(r => { if (!r.ok) throw new Error('model http ' + r.status); return r.arrayBuffer(); }),
+      fetch('quran_tokens.txt').then(r => { if (!r.ok) throw new Error('tokens http ' + r.status); return r.arrayBuffer(); }),
+    ]);
+    log('model ' + mb.byteLength + ' bytes, tokens ' + tb.byteLength + ' bytes, fetch ' + ((performance.now() - tFetch) / 1000).toFixed(1) + 's');
+
+    while (!window.__wasmReady) await new Promise(r => setTimeout(r, 100));
+
+    Module.FS.writeFile('/zipformer_p_arabic_v3.int8.onnx', new Uint8Array(mb));
+    Module.FS.writeFile('/quran_tokens.txt', new Uint8Array(tb));
+    log('vfs written');
+
+    const tRec = performance.now();
+    const rec = createOnlineRecognizer(Module);
+    log('recognizer created in ' + ((performance.now() - tRec) / 1000).toFixed(2) + 's');
+
+    log('fetching test wav…');
+    const wb = await fetch('../test-audio.wav').then(r => r.arrayBuffer());
+    const ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    const buf = await ac.decodeAudioData(wb);
+    const samples = buf.getChannelData(0);
+    log('wav: ' + buf.sampleRate + 'Hz, ' + (samples.length / buf.sampleRate).toFixed(1) + 's');
+
+    const stream = rec.createStream();
+    const CH = 1600; // 100 ms @16k
+    const marks = [];
+    const t1 = performance.now();
+    for (let i = 0; i < samples.length; i += CH) {
+      const c = samples.subarray(i, Math.min(i + CH, samples.length));
+      const cs = performance.now();
+      stream.acceptWaveform(16000, c);
+      let guard = 0;
+      while (rec.isReady(stream) && guard++ < 200) rec.decode(stream);
+      const res = rec.getResult(stream);
+      marks.push({
+        audioT: +((Math.min(i + CH, samples.length)) / 16000).toFixed(2),
+        procMs: +(performance.now() - cs).toFixed(1),
+        text: res.text || '',
+      });
+    }
+    // flush tail
+    stream.acceptWaveform(16000, new Float32Array(8000));
+    let guard = 0;
+    while (rec.isReady(stream) && guard++ < 400) rec.decode(stream);
+    stream.inputFinished();
+    guard = 0;
+    while (rec.isReady(stream) && guard++ < 400) rec.decode(stream);
+    const finalText = rec.getResult(stream).text || '';
+    const totalMs = performance.now() - t1;
+    const audioS = samples.length / 16000;
+    const procs = marks.map(m => m.procMs).sort((a, b) => a - b);
+    const p = q => procs[Math.min(procs.length - 1, Math.floor(q * procs.length))];
+    window.__results = {
+      finalText: finalText,
+      audioS: +audioS.toFixed(1),
+      totalProcS: +(totalMs / 1000).toFixed(2),
+      rtf: +(totalMs / 1000 / audioS).toFixed(3),
+      chunkMs: { p50: p(0.5), p90: p(0.9), p99: p(0.99), max: procs[procs.length - 1] },
+      marks: marks,
+    };
+    log('FINAL: ' + finalText);
+    log('audio ' + audioS.toFixed(1) + 's processed in ' + (totalMs / 1000).toFixed(2) + 's (rtf ' + (totalMs / 1000 / audioS).toFixed(3) + ')');
+    log('chunk ms p50/p90/p99/max: ' + p(0.5) + '/' + p(0.9) + '/' + p(0.99) + '/' + procs[procs.length - 1]);
+    log('DONE');
+  } catch (e) {
+    log('ERROR: ' + (e && e.message || e));
+    window.__results = { error: String(e && e.message || e) };
+  }
+}
+
+window.__run = main;
+</script>
+<script src="sherpa-onnx-wasm-main-asr.js"></script>
+<script src="sherpa-onnx-asr.js"></script>
+<script>main();</script>
+</body>
+</html>
