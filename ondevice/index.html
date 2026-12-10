@@ -36,9 +36,15 @@ async function main() {
 
     while (!window.__wasmReady) await new Promise(r => setTimeout(r, 100));
 
-    Module.FS.writeFile('/zipformer_p_arabic_v3.int8.onnx', new Uint8Array(mb));
-    Module.FS.writeFile('/quran_tokens.txt', new Uint8Array(tb));
-    log('vfs written');
+    function writeVFS(path, bytes) {
+      if (Module.FS && Module.FS.writeFile) { Module.FS.writeFile(path, bytes); return 'FS.writeFile'; }
+      if (Module.FS_createDataFile) { Module.FS_createDataFile('/', path.replace(/^\//, ''), bytes, true, true, true); return 'FS_createDataFile'; }
+      if (Module.FS_createDataFile === undefined && typeof FS_createDataFile === 'function') { FS_createDataFile('/', path.replace(/^\//, ''), bytes, true, true, true); return 'global FS_createDataFile'; }
+      throw new Error('no VFS write API on Module');
+    }
+    const how = writeVFS('/quran_tokens.txt', new Uint8Array(tb));
+    writeVFS('/zipformer_p_arabic_v3.int8.onnx', new Uint8Array(mb));
+    log('vfs written via ' + how);
 
     const tRec = performance.now();
     const rec = createOnlineRecognizer(Module);
