@@ -5,9 +5,10 @@
 window.MusammiEngine = (function () {
   'use strict';
 
-  var MODEL_FILE = 'zipformer_p_arabic_v3.int8.onnx';
-  var TOKENS_FILE = 'quran_tokens.txt';
-  var WASM_MAIN = 'sherpa-onnx-wasm-main-asr.js';
+  var BASE = window.MUSAMMI_ONDEVICE_BASE || '';
+  var MODEL_FILE = BASE + 'zipformer_p_arabic_v3.int8.onnx';
+  var TOKENS_FILE = BASE + 'quran_tokens.txt';
+  var WASM_MAIN = BASE + 'sherpa-onnx-wasm-main-asr.js';
   var MODEL_SIZE = 72705392;
   var DB_NAME = 'musammi-ondevice';
   var STORE = 'files';
@@ -110,14 +111,15 @@ window.MusammiEngine = (function () {
       });
       return Promise.all([tokP, modelP]);
     }).then(function (parts) {
-      writeVFS('/' + TOKENS_FILE, new Uint8Array(parts[0]));
-      writeVFS('/' + MODEL_FILE, new Uint8Array(parts[1]));
-      Module.modelPath = '/' + MODEL_FILE;
-      Module.tokensPath = '/' + TOKENS_FILE;
+      var mName = MODEL_FILE.split('/').pop(), tName = TOKENS_FILE.split('/').pop();
+      writeVFS('/' + tName, new Uint8Array(parts[0]));
+      writeVFS('/' + mName, new Uint8Array(parts[1]));
+      Module.modelPath = '/' + mName;
+      Module.tokensPath = '/' + tName;
       rec = createOnlineRecognizer(Module);
       if (!rec || !rec.handle) throw new Error('recognizer creation failed');
       // free the 72MB VFS copy; weights are in the C++ heap now
-      try { if (Module.FS && Module.FS.unlink) Module.FS.unlink('/' + MODEL_FILE); } catch (e) {}
+      try { if (Module.FS && Module.FS.unlink) Module.FS.unlink('/' + MODEL_FILE.split('/').pop()); } catch (e) {}
       return true;
     });
   }
