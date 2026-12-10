@@ -380,16 +380,19 @@ function sendWindow(ss,start,count,commitFrom,commitTo){
       var prevLive=state.liveMode;
       if(uncertain){state.liveMode=true;state.deferSkip=true}
       var wd=sg&&sg.words&&sg.words.length?sg.words:null;
+      var hq=window.__heardQ=window.__heardQ||[];
       if(wd){
         wd.forEach(function(w){
           var gs=W+(w.start||0),ge=W+(w.end||0),mid=(gs+ge)/2;
           if(mid<commitFrom||mid>=commitTo)return;
           var t=(w.word||'').trim();
-          if(t&&/[^\s\u064B-\u065F\u0670]/.test(t))processWord(t,true);
+          if(t&&/[^\s\u064B-\u065F\u0670]/.test(t)){processWord(t,true);hq.push(t)}
         });
       }else{
-        d.text.trim().split(/\s+/).forEach(function(t){if(t)processWord(t,true)});
+        d.text.trim().split(/\s+/).forEach(function(t){if(t){processWord(t,true);hq.push(t)}});
       }
+      window.__heardQ=hq.slice(-8);
+      var hl=$('heardLive');if(hl)hl.textContent=hq.length?'سمعت: '+hq.slice(-8).join(' '):'';
       state.liveMode=prevLive;
       $('recStatus').innerHTML='جاري الاستماع... وصلت للكلمة <b>'+toAr(state.ptr)+'</b> من <b>'+toAr(state.tokens.length)+'</b>';
     }
@@ -439,7 +442,7 @@ function toggleStreaming(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr('المتصفح ده مش بيدعم التسجيل.');return}
   navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
     state.tokens.forEach(function(t){t.state='hid';t.heard='';t.counted=false});
-    state.ptr=0;state.tptr=0;pend=[];state.liveMode=false;state.deferSkip=false;$('heardLive').textContent='';
+    state.ptr=0;state.tptr=0;pend=[];state.liveMode=false;state.deferSkip=false;$('heardLive').textContent='';window.__heardQ=[];
     applyMode('hide');
     var AC=window.AudioContext||window.webkitAudioContext;
     var ctx=new AC(),srcN=ctx.createMediaStreamSource(st),proc=ctx.createScriptProcessor(4096,1,1);
