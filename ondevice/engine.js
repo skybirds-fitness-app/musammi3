@@ -54,7 +54,7 @@ window.MusammiEngine = (function () {
     if (window.__mwWasmReady) return Promise.resolve();
     if (window.__mwWasmLoading) return window.__mwWasmLoading;
     window.Module = window.Module || {};
-    Module.locateFile = function (p) { return (window.MUSAMMI_ONDEVICE_BASE || '') + (p.replace(/^ondevice\//,'')); }; // wasm asset URL honors BASE
+    Module.locateFile = function (p) { return BASE + p; }; // wasm asset URL honors BASE
     Module.printErr = function (t) { console.error('[wasm]', t); };
     window.__mwWasmLoading = new Promise(function (resolve, reject) {
       Module.onRuntimeInitialized = function () { window.__mwWasmReady = true; resolve(); };
