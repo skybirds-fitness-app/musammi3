@@ -73,7 +73,7 @@
     evs.forEach(function (e) {
       if (e.type === 'rev') {
         setTok(e.index, 'rev');
-        heardPush(e.heard);
+        heardPush(state.tokens[e.index].w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, ''));
         last = e.index;
       } else {
         setTok(e.index, 'wrong', e.heard || '');
