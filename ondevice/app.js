@@ -66,6 +66,7 @@
     hq.push(t);
     hq = hq.slice(-8);
     $('heardLive').textContent = 'سمعت: ' + hq.join(' ');
+    window.__lastHeard = $('heardLive').textContent;
   }
   function applyEvents(evs) {
     var last = -1;
@@ -224,7 +225,7 @@
               wrong: wrongs,
               totalWords: state.tokens.length,
               lagMs: { p50: ls[Math.floor(ls.length * 0.5)], p90: ls[Math.floor(ls.length * 0.9)], max: ls[ls.length - 1] },
-              heardLine: $('heardLive').textContent,
+              heardLine: window.__lastHeard || '',
               done: true
             };
           }
