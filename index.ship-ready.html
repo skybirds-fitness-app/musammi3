@@ -29,6 +29,8 @@ select,input[type=number],textarea{font-family:inherit;font-size:16px;padding:10
 select{flex:1;min-width:140px}
 input[type=number]{width:82px;text-align:center}
 textarea{width:100%;min-height:120px;line-height:1.9}
+#savedCustomText{flex:1 1 100%;min-width:0;width:100%;text-overflow:ellipsis}
+#saveCustomText:focus-visible,#savedCustomText:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .btn{font-family:inherit;font-size:16px;font-weight:700;padding:12px 22px;border-radius:14px;border:0;cursor:pointer;background:var(--gold);color:#1c1503;box-shadow:0 4px 14px rgba(216,180,90,.25)}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);box-shadow:none}
 .btn.big{width:100%;font-size:19px;padding:15px}
@@ -100,7 +102,14 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
     <div class="row"><button class="btn big" id="loadPage">حمّل الصفحة</button></div>
   </div>
   <div id="tab-custom" class="hidden">
-    <div class="row"><textarea id="customText" placeholder="الصق أي نص هنا (آيات، باب من كتاب، أنشودة...)"></textarea></div>
+    <div class="row">
+      <label for="savedCustomText">النصوص المحفوظة</label>
+      <select id="savedCustomText" aria-describedby="savedCustomHint" disabled><option value="">لا توجد نصوص محفوظة بعد</option></select>
+    </div>
+    <div class="row"><textarea id="customText" aria-label="النص الخاص" placeholder="الصق أي نص هنا (آيات، باب من كتاب، أنشودة...)"></textarea></div>
+    <div class="row"><button class="btn ghost" id="saveCustomText" type="button">حفظ النص</button></div>
+    <p class="note" id="savedCustomHint">النصوص المحفوظة بتفضل في نفس المتصفح على الجهاز ده. ما بتتنقلش لأجهزة تانية.</p>
+    <p class="note" id="savedCustomStatus" role="status" aria-atomic="true"></p>
     <div class="row"><button class="btn big" id="loadCustom">حمّل النص</button></div>
     <p class="note">النص الخاص: التسميع والإخفاء يعملان، بدون صوت الحصري (الصوت للقرآن فقط).</p>
   </div>
@@ -218,6 +227,66 @@ $('loadCustom').onclick=function(){
   var ay=lines.map(function(l,i){return{text:l.trim(),numberInSurah:i+1,number:0}});
   loadData(ay,'نص خاص',false);
 };
+(function(){
+  var key='musammi3.savedCustomTexts.v1';
+  var field=$('customText'), picker=$('savedCustomText'), status=$('savedCustomStatus');
+  var saved=[];
+  function read(){
+    var raw=localStorage.getItem(key);
+    var items=raw===null?[]:JSON.parse(raw);
+    if(!Array.isArray(items)||!items.every(function(item){return typeof item==='string'&&item.trim()}))throw new Error('Invalid saved texts');
+    return items;
+  }
+  function show(selected,unavailable){
+    picker.textContent='';
+    var entry=document.createElement('option');
+    entry.value='';
+    entry.textContent=unavailable?'النصوص المحفوظة غير متاحة':saved.length?'اختر نصًا محفوظًا':'لا توجد نصوص محفوظة بعد';
+    picker.appendChild(entry);
+    picker.disabled=!saved.length;
+    for(var i=saved.length-1;i>=0;i--){
+      var label=saved[i].trim().replace(/\s+/g,' ');
+      var option=document.createElement('option');
+      option.value=String(i);
+      option.textContent=toAr(i+1)+' - '+label.slice(0,48)+(label.length>48?'…':'');
+      picker.appendChild(option);
+    }
+    picker.value=selected;
+  }
+  function refresh(){
+    try{
+      var selected=picker.value===''?null:saved[+picker.value];
+      saved=read();
+      var next=selected===null?-1:saved.indexOf(selected);
+      show(next<0?'':String(next),false);
+    }catch(e){saved=[];show('',true)}
+  }
+  $('saveCustomText').addEventListener('click',function(){
+    var text=field.value;
+    if(!text.trim()){status.textContent='الصق النص أولًا عشان تحفظه.';field.focus();return}
+    try{
+      var items=read(), index=items.indexOf(text);
+      if(index<0){
+        index=items.length;
+        items.push(text);
+        localStorage.setItem(key,JSON.stringify(items));
+        status.textContent='تم حفظ النص في المتصفح ده.';
+      }else{status.textContent='النص ده محفوظ بالفعل.'}
+      saved=items;
+      show(String(index),false);
+    }catch(e){
+      status.textContent='ما قدرناش نحفظ النص في المتصفح. النص لسه موجود هنا وتقدر تنسخه.';
+    }
+  });
+  picker.addEventListener('change',function(){
+    status.textContent='';
+    if(picker.value!=='')field.value=saved[+picker.value];
+  });
+  field.addEventListener('input',function(){picker.value='';status.textContent=''});
+  window.addEventListener('pageshow',refresh);
+  window.addEventListener('storage',function(e){if(e.key===key||e.key===null)refresh()});
+  refresh();
+})();
 $('changeBtn').onclick=function(){$('setupCard').scrollIntoView({behavior:'smooth'});stopAudio();stopRec()};
 function render(){
   var paper=$('paper');paper.innerHTML='';
