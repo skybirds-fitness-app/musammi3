@@ -306,7 +306,7 @@ function render(){
 }
 function clsFor(tk,ai,idx){
   if(tk.state==='wrong')return 'wrong';
-  if(tk.state==='rev')return 'rev';
+  if(tk.state==='rev'||tk.state==='punct')return 'rev';
   var m=state.mode;
   if(m==='show')return 'rev';
   if(m==='hide')return 'hid';
@@ -531,16 +531,17 @@ function toggleStreaming(){
 }
 $('recBtn').onclick=toggleStreaming;
 $('rec2Btn').onclick=toggleStreaming;
+function resultText(x){var text=document.createElement('span');text.textContent=x;return text.innerHTML;}
 function finishRec(mode){
   if(!state.recActive)$('recStatus').innerHTML='';
   while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
   $('heardLive').textContent='';
-  var total=state.tokens.length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length;
+  var total=state.tokens.filter(function(t){return t.state!=='punct'}).length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length;
   var notReached=total-ok-wrong.length;
   var acc=total?Math.round(ok/total*100):0;
   var h='<h2>نتيجة التسميع</h2><div class="res-line"><span class="bigscore">'+toAr(acc)+'٪</span><span class="chip">صح: <b>'+toAr(ok)+'</b></span><span class="chip">غلط أو منسي: <b class="x">'+toAr(wrong.length)+'</b></span><span class="chip">لسه ما وصلتلهاش: '+toAr(notReached)+'</span></div>';
   if(wrong.length){h+='<p class="note" style="margin:8px 0">الكلمات اللي محتاجة مراجعة:</p><div class="res-line">';
-    wrong.forEach(function(t){h+='<span class="chip"><span class="x">'+t.w+'</span>'+(t.heard?'<br><span class="h">اتسمع: '+t.heard+'</span>':'<br><span class="h">اتخطّيت</span>')+'</span>'});
+    wrong.forEach(function(t){h+='<span class="chip"><span class="x">'+resultText(t.w)+'</span>'+(t.heard?'<br><span class="h">اتسمع: '+resultText(t.heard)+'</span>':'<br><span class="h">اتخطّيت</span>')+'</span>'});
     h+='</div>'}else{h+='<p class="note" style="color:var(--gold)">ممتاز! مفيش أخطاء مسجلة.</p>'}
   h+='<p class="note" style="margin-top:10px">النتيجة اتعملت بمقارنة اللي اتسمع وأنت بتقرأ بنص الآيات. لو حاسس إن في كلمة اتحمرّت غلط، اقرأها تاني بصوت أوضح.</p>';
   $('results').innerHTML=h;$('results').classList.remove('hidden');$('results').scrollIntoView({behavior:'smooth'});
@@ -559,9 +560,9 @@ if(location.hash.indexOf('demo')>-1){
 }
 </script>
 <script>window.MUSAMMI_ONDEVICE_BASE="ondevice";</script>
-<script src="ondevice/align.js?v=9"></script>
+<script src="ondevice/align.js?v=10"></script>
 <script src="ondevice/sherpa-onnx-asr.js?v=9"></script>
 <script src="ondevice/engine.js?v=9"></script>
-<script src="ondevice/app.js?v=9"></script>
+<script src="ondevice/app.js?v=10"></script>
 </body>
 </html>

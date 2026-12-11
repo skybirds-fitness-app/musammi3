@@ -59,6 +59,7 @@
     var MARGIN = opts.margin != null ? opts.margin : 3;
     var LOOKAHEAD = opts.lookahead != null ? opts.lookahead : 2;
     var hook = opts.skeletonHook || null;
+    var custom = opts.custom === true;
 
     // Each word gets up to two target forms: collapsed skeleton, and its ال-stripped
     // variant (wasla/article is often silent in connected recitation).
@@ -66,6 +67,7 @@
       var f = collapse(norm(w)), s = stripAl(f);
       return s !== f ? [f, s] : [f];
     });
+    var punctuation = custom ? words.map(function (w) { return /^[\p{P}\p{S}]+$/u.test(w); }) : [];
     var consumed = 0, ptr = 0;
     var lastS = '', samePolls = 0;
 
@@ -91,9 +93,40 @@
       return best;
     }
 
+    // Prose may contain omitted/rephrased words and print-only separators. If normal
+    // matching stalls, require two neighboring, exact phonetic anchors before
+    // resuming. Keep the search local and do not mark uncertain words correct.
+    function proseAnchor(S, stable) {
+      for (var j = ptr + 1; j <= Math.min(ptr + 8, nw.length - 2); j++) {
+        if (!nw[j][0]) continue;
+        var next = j + 1;
+        while (next < nw.length && punctuation[next]) next++;
+        if (next >= nw.length) break;
+        for (var p = Math.max(0, consumed - 2); p <= Math.min(consumed + 36, stable - 6); p++) {
+          for (var a = 0; a < nw[j].length; a++) {
+            var first = dropA(nw[j][a]);
+            if (first.length < 2) continue;
+            for (var b = 0; b < nw[next].length; b++) {
+              var second = dropA(nw[next][b]);
+              if (second.length < 2 || first.length + second.length < 6) continue;
+              for (var m = first.length; m <= first.length + 3 && p + m <= stable; m++) {
+                if (dropA(S.slice(p, p + m)) !== first) continue;
+                for (var n = second.length; n <= second.length + 3 && p + m + n <= stable; n++) {
+                  if (dropA(S.slice(p + m, p + m + n)) === second) return { index: j, p: p, l: m };
+                }
+              }
+            }
+          }
+        }
+      }
+      return null;
+    }
+
     // Returns {events:[{type:'rev'|'wrong',index,heard?}], ptr, consumed, streamLen, stable}
     function update(rawText, isFinal) {
-      var S = collapse(normStream(rawText));
+      // The ASR alphabet emits miniature ya/waw for long /i:/ and /u:/. Keep
+      // the original normalization for Quran mode.
+      var S = collapse(normStream(custom ? rawText.replace(/ۦ/g, 'ي').replace(/ۥ/g, 'و') : rawText));
       if (hook) S = hook(S);
       if (S === lastS) samePolls++; else { samePolls = 0; lastS = S; }
       // Tail promotes to fully stable when the text stops changing (natural pause / end).
@@ -102,7 +135,11 @@
       var events = [], guard = 0;
 
       while (ptr < nw.length && guard++ < 500) {
-        var L0 = nw[ptr][0].length;
+        if (punctuation[ptr]) {
+          events.push({ type: 'punct', index: ptr, end: consumed });
+          ptr++;
+          continue;
+        }
         // 1) current word, start may drift a little around consumed
         var m = matchWord(nw[ptr], S, consumed - 1, consumed + 2, stable, tailOpen);
         if (m) {
@@ -116,6 +153,7 @@
         var skipped = 0, condemned = null, cj = -1;
         for (var j = ptr + 1; j <= Math.min(ptr + LOOKAHEAD, nw.length - 1); j++) {
           skipped += nw[j - 1][0].length;
+          if (punctuation[j]) continue;
           var pMin = consumed; // a fully skipped word may leave zero chars
           var pMax = consumed + skipped + 2;
           var mm = matchWord(nw[j], S, pMin, pMax, stable, tailOpen);
@@ -123,9 +161,13 @@
           // unless the tail is settled — mirrors the live engine's wait-for-evidence vote.
           if (mm && (!tailOpen || mm.p + mm.l + 2 <= stable)) { condemned = mm; cj = j; break; }
         }
+        if (!condemned && custom) {
+          var anchor = proseAnchor(S, stable);
+          if (anchor) { condemned = anchor; cj = anchor.index; }
+        }
         if (!condemned) break;
         for (var k = ptr; k < cj; k++) {
-          events.push({ type: 'wrong', index: k, heard: S.slice(consumed, condemned.p), end: condemned.p });
+          events.push({ type: punctuation[k] ? 'punct' : 'wrong', index: k, heard: S.slice(consumed, condemned.p), end: condemned.p });
         }
         events.push({ type: 'rev', index: cj, heard: S.substr(condemned.p, condemned.l), end: condemned.p + condemned.l });
         consumed = condemned.p + condemned.l;

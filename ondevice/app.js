@@ -71,7 +71,12 @@
   function applyEvents(evs) {
     var last = -1;
     evs.forEach(function (e) {
-      if (e.type === 'rev') {
+      if (e.type === 'punct') {
+        // Punctuation is visible but is not a spoken word or a scoring error.
+        state.tokens[e.index].state = 'punct';
+        var el = $('w' + e.index);
+        if (el) el.className = 'w rev';
+      } else if (e.type === 'rev') {
         setTok(e.index, 'rev');
         heardPush(state.tokens[e.index].w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, ''));
         last = e.index;
@@ -92,6 +97,22 @@
 
   // ---------- device-mode recitation ----------
   var starting = false;
+  var lastLevelAt = 0, lastSpeechAt = 0, lastAdvanceAt = 0, rawText = '', captureHint = '';
+  function noteCapture() {
+    if (!dev || state.isQuran) return;
+    var now = Date.now(), delta = now - lastLevelAt, hint = '';
+    if (dev.st.getAudioTracks().some(function (t) { return t.muted || t.readyState !== 'live'; }) || delta > 6000) {
+      hint = 'إشارة المايك ضعيفة أو توقفت. لو بتقرأ، قرّب من المايك أو أنهِ التسميع وابدأ تاني.';
+    } else if (now - lastSpeechAt > 7000) {
+      hint = 'فيه صوت، لكن النموذج ما قدرش يميّز كلام جديد. جرّب تقرأ بوضوح أكتر.';
+    } else if (now - lastAdvanceAt > 6000 && now - lastSpeechAt < 3500 && MusammiEngine.state().ptr < state.tokens.length) {
+      hint = 'النموذج سامع كلام، لكن ما قدرش يطابقه بالنص. جرّب تعيد من آخر كلمة ظهرت.';
+    }
+    if (hint !== captureHint) {
+      captureHint = hint;
+      $('rttLine').textContent = hint || 'المعالجة على جهازك، لا يحتاج إنترنت';
+    }
+  }
   function startDevice() {
     if (starting) return;
     starting = true;
@@ -106,7 +127,7 @@
     MusammiEngine.load({ onProgress: dlProgress }).then(function () {
       $('dlWrap').classList.add('hidden');
       btn.disabled = false;
-      MusammiEngine.start(state.tokens.map(function (t) { return t.w; }), { skeletonHook: stubHook });
+      MusammiEngine.start(state.tokens.map(function (t) { return t.w; }), { skeletonHook: stubHook, custom: !state.isQuran });
       return navigator.mediaDevices.getUserMedia({ audio: true });
     }).then(function (st) {
       starting = false;
@@ -115,9 +136,14 @@
       var srcN = ctx.createMediaStreamSource(st);
       var proc = ctx.createScriptProcessor(4096, 1, 1);
       dev = { st: st, ctx: ctx, src: srcN, proc: proc, rate: ctx.sampleRate, carry: new Float32Array(0) };
+      lastLevelAt = lastSpeechAt = lastAdvanceAt = Date.now(); rawText = captureHint = '';
+      if (!state.isQuran) dev.monitor = setInterval(noteCapture, 1000);
       proc.onaudioprocess = function (e) {
         if (!dev) return;
         var d = e.inputBuffer.getChannelData(0);
+        if (!state.isQuran) {
+          for (var j = 0; j < d.length; j += 16) if (Math.abs(d[j]) > 0.004) { lastLevelAt = Date.now(); break; }
+        }
         // resample ctx rate -> 16k (linear) into Float32
         var target = Math.round(d.length * 16000 / dev.rate);
         var out = new Float32Array(target);
@@ -131,7 +157,13 @@
         joined.set(dev.carry, 0); joined.set(out, dev.carry.length);
         var off = 0;
         while (off + 1600 <= joined.length) {
-          applyEvents(MusammiEngine.feed(joined.subarray(off, off + 1600)).events);
+          var r = MusammiEngine.feed(joined.subarray(off, off + 1600));
+          applyEvents(r.events);
+          if (!state.isQuran) {
+            var raw = MusammiEngine.text();
+            if (raw !== rawText) { rawText = raw; lastSpeechAt = Date.now(); }
+            if (r.events.some(function (ev) { return ev.type === 'rev'; })) lastAdvanceAt = Date.now();
+          }
           off += 1600;
         }
         dev.carry = joined.subarray(off);
@@ -153,6 +185,9 @@
   function stopDevice() {
     if (!dev) return;
     var d = dev; dev = null;
+    if (d.monitor) clearInterval(d.monitor);
+    if (captureHint) $('rttLine').textContent = '';
+    captureHint = '';
     try { d.proc.disconnect(); } catch (e) {}
     try { d.src.disconnect(); } catch (e) {}
     d.st.getTracks().forEach(function (t) { t.stop(); });
