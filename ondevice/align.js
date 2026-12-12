@@ -68,7 +68,7 @@
       return s !== f ? [f, s] : [f];
     });
     var punctuation = custom ? words.map(function (w) { return /^[\p{P}\p{S}]+$/u.test(w); }) : [];
-    var consumed = 0, ptr = 0;
+    var consumed = 0, ptr = Math.max(0, Math.min(nw.length, opts.startAt | 0));
     var lastS = '', samePolls = 0;
 
     function matchWord(forms, S, pFrom, pTo, stable, tailOpen) {

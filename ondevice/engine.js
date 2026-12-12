@@ -136,6 +136,7 @@ window.MusammiEngine = (function () {
   function start(words, opts) {
     if (!rec) throw new Error('engine not loaded');
     aligner = MusammiAlign.create(words, opts || {});
+    if (stream) stream.free();
     stream = rec.createStream();
     lastText = '';
     fedSamples = 0;
@@ -189,6 +190,13 @@ window.MusammiEngine = (function () {
     feed: feed,
     finish: finish,
     reset: reset,
+    retryCurrent: function () {
+      if (!stream || !aligner || !_opts.custom) return false;
+      var ptr = aligner.state().ptr;
+      if (ptr >= _words.length) return false;
+      start(_words, Object.assign({}, _opts, { startAt: ptr }));
+      return true;
+    },
     text: function () { return lastText; },
     fedSeconds: function () { return fedSamples / 16000; },
     state: function () { return aligner ? aligner.state() : null; }

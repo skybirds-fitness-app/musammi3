@@ -65,7 +65,7 @@
     if (!t) return;
     hq.push(t);
     hq = hq.slice(-8);
-    $('heardLive').textContent = 'سمعت: ' + hq.join(' ');
+    $('heardLive').textContent = (state.isQuran ? 'سمعت: ' : 'نتيجة المطابقة: ') + hq.join(' ');
     window.__lastHeard = $('heardLive').textContent;
   }
   function applyEvents(evs) {
@@ -97,6 +97,24 @@
 
   // ---------- device-mode recitation ----------
   var starting = false;
+  var recovery = document.createElement('div');
+  recovery.className = 'hidden';
+  recovery.innerHTML = '<button type="button" class="btn ghost" id="retryCurrent">كمّل من الكلمة الحالية</button>' +
+    '<details id="decodeDetails" class="note" style="margin-top:8px;text-align:start"><summary>عرض مخرجات النموذج على الجهاز</summary>' +
+    '<p id="decodeTail" dir="auto" style="overflow-wrap:anywhere"></p></details>';
+  $('rttLine').after(recovery);
+  $('retryCurrent').onclick = function () {
+    if (!dev || state.isQuran || !MusammiEngine.retryCurrent()) return;
+    dev.carry = new Float32Array(0);
+    lastLevelAt = lastSpeechAt = lastAdvanceAt = Date.now();
+    rawText = captureHint = '';
+    recovery.classList.add('hidden');
+    $('decodeDetails').open = false;
+    $('decodeTail').textContent = '';
+    var word = $('w' + MusammiEngine.state().ptr);
+    if (word) word.scrollIntoView({ block: 'center' });
+    $('rttLine').textContent = 'أعد من الكلمة ' + toAr(MusammiEngine.state().ptr + 1) + '. لو محتاج تفتكرها، دوس عليها.';
+  };
   var lastLevelAt = 0, lastSpeechAt = 0, lastAdvanceAt = 0, rawText = '', captureHint = '';
   function noteCapture() {
     if (!dev || state.isQuran) return;
@@ -106,8 +124,12 @@
     } else if (now - lastSpeechAt > 7000) {
       hint = 'فيه صوت، لكن النموذج ما قدرش يميّز كلام جديد. جرّب تقرأ بوضوح أكتر.';
     } else if (now - lastAdvanceAt > 6000 && now - lastSpeechAt < 3500 && MusammiEngine.state().ptr < state.tokens.length) {
-      hint = 'النموذج سامع كلام، لكن ما قدرش يطابقه بالنص. جرّب تعيد من آخر كلمة ظهرت.';
+      hint = 'النموذج سامع كلام، لكن ما قدرش يطابقه بالنص. اضغط «كمّل من الكلمة الحالية» وأعد من الكلمة اللي وقف عندها التسميع.';
     }
+    var stalled = !!hint && MusammiEngine.state().ptr < state.tokens.length;
+    recovery.classList.toggle('hidden', !stalled);
+    $('decodeDetails').classList.toggle('hidden', !rawText);
+    $('decodeTail').textContent = stalled && rawText ? (rawText.length > 90 ? '…' : '') + rawText.slice(-90) : '';
     if (hint !== captureHint) {
       captureHint = hint;
       $('rttLine').textContent = hint || 'المعالجة على جهازك، لا يحتاج إنترنت';
@@ -186,6 +208,9 @@
     if (!dev) return;
     var d = dev; dev = null;
     if (d.monitor) clearInterval(d.monitor);
+    recovery.classList.add('hidden');
+    $('decodeDetails').open = false;
+    $('decodeTail').textContent = '';
     if (captureHint) $('rttLine').textContent = '';
     captureHint = '';
     try { d.proc.disconnect(); } catch (e) {}
