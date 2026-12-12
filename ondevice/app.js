@@ -83,7 +83,7 @@
       } else {
         setTok(e.index, 'wrong', e.heard || '');
         heardPush(e.heard);
-        beep();
+        if (state.tokens[e.index].state !== 'hint') beep();
         last = e.index;
       }
     });

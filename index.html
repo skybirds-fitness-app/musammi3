@@ -44,11 +44,12 @@ textarea{width:100%;min-height:120px;line-height:1.9}
 .infobar b{color:var(--gold)}
 .paper{background:var(--paper);color:var(--paper-ink);border-radius:18px;padding:26px 20px;font-family:'Amiri Quran','Scheherazade New',serif;font-size:27px;line-height:2.15;text-align:justify;box-shadow:inset 0 0 0 1px #e5dcc4,0 8px 24px rgba(0,0,0,.25)}
 .w{display:inline-block;border-radius:6px;padding:0 1px;transition:background .25s,color .25s}
-.w.hid{color:transparent;text-shadow:0 0 9px rgba(60,60,50,.55);user-select:none}
+.w.hid{color:transparent;text-shadow:0 0 9px rgba(60,60,50,.55);user-select:none;cursor:pointer}
 .w.rev{color:var(--paper-ink);text-shadow:none}
 .w.wrong{color:#fff;background:var(--red);text-shadow:none;font-weight:700}
 .w.cur{background:#ffe9a8;color:var(--paper-ink);text-shadow:none;animation:pulse 1.2s infinite}
 .w.wk{color:rgba(60,60,50,.45);text-shadow:none}
+.w.hint{color:var(--paper-ink);text-shadow:none;background:#fdf0c8;border-bottom:2px solid var(--gold2)}
 @keyframes pulse{50%{background:#fff3c9}}
 .aya{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;margin:0 6px;border:1.6px solid var(--gold2);border-radius:50%;font-size:15px;color:var(--gold2);cursor:pointer;font-family:'Cairo',sans-serif;font-weight:700;vertical-align:middle}
 .aya.playing{background:var(--gold2);color:#fff}
@@ -131,6 +132,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
     <div class="row" style="margin-top:12px">
       <button class="btn ghost" id="toggleHide">إظهار / إخفاء</button>
     </div>
+    <p class="note">دوس على أي كلمة متخفية عشان تظهر لك لو نسيتها.</p>
   </div>
   <div class="card" id="audioCard">
     <h2>٣ - الاستماع (الحصري)</h2>
@@ -145,6 +147,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
   <div class="card">
     <h2 id="tasmeehTitle">٤ - التسميع</h2>
     <p class="note" id="micNote">الكلمات متخفية وتظهر وهي بتتقال. اضغط ابدأ التسميع واقرأ من حفظك - صوتك بيتبعت أول بأول لذكاء اصطناعي متدرب على القرآن بيسمعه ويقارنه بالنص (مش التعرف الصوتي بتاع الموبايل). الكلمة الصح بتظهر والغلط بيتحمر خلال ثواني من نطقها.</p>
+    <p class="note">لو عطلت في كلمة وهي متخفية أثناء التسميع، دوس عليها وهتظهر لك، وهتتسجل في النتيجة إنك استعنت بيها.</p>
     <div class="row" style="margin-top:10px">
       <button class="btn big" id="recBtn">ابدأ التسميع</button>
     </div>
@@ -306,6 +309,7 @@ function render(){
 }
 function clsFor(tk,ai,idx){
   if(tk.state==='wrong')return 'wrong';
+  if(tk.state==='hint')return 'hint';
   if(tk.state==='rev'||tk.state==='punct')return 'rev';
   var m=state.mode;
   if(m==='show')return 'rev';
@@ -318,6 +322,15 @@ function clsFor(tk,ai,idx){
 function applyMode(m){state.mode=m;render()}
 document.querySelectorAll('#hideSeg button').forEach(function(b){b.onclick=function(){document.querySelectorAll('#hideSeg button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');applyMode(b.dataset.m)}});
 $('toggleHide').onclick=function(){applyMode(state.mode==='hide'?'show':'hide')};
+$('paper').addEventListener('click',function(e){
+  var el=e.target;
+  while(el&&el!==this&&!(el.id&&/^w\d+$/.test(el.id)))el=el.parentNode;
+  if(!el||el===this)return;
+  var k=+el.id.slice(1),tk=state.tokens[k];
+  if(!tk||tk.state!=='hid'||state.mode==='show')return;
+  if(el.className.indexOf('hid')<0&&!el.querySelector('.hid'))return;
+  tk.state='hint';el.className='w hint';el.textContent=tk.w;
+});
 </script>
 <script>
 "use strict";
@@ -332,7 +345,7 @@ $('stopAudio').onclick=stopAudio;
 function playOne(g,ai){stopAudio();queue=[{g:g,ai:ai}];qPos=0;repLeft=1;setPlayingUI(true);player.src='https://cdn.islamic.network/quran/audio/128/ar.husary/'+g+'.mp3';markAya(ai);var pr=player.play();if(pr)pr.catch(function(){})}
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,heard=[],heardPtr=0,pend=[],beepCtx=null;
 function beep(){try{beepCtx=beepCtx||new (window.AudioContext||window.webkitAudioContext)();var o=beepCtx.createOscillator(),g=beepCtx.createGain();o.type='sine';o.frequency.setValueAtTime(520,beepCtx.currentTime);o.frequency.exponentialRampToValueAtTime(330,beepCtx.currentTime+.18);g.gain.setValueAtTime(.08,beepCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,beepCtx.currentTime+.2);o.connect(g);g.connect(beepCtx.destination);o.start();o.stop(beepCtx.currentTime+.22)}catch(e){}}
-function setTok(i,st,heardWord){var tk=state.tokens[i];if(tk.state==='wrong'||tk.state==='rev')return;tk.state=st;if(heardWord)tk.heard=heardWord;var el=$('w'+i);if(el){el.className='w '+st}}
+function setTok(i,st,heardWord){var tk=state.tokens[i];if(tk.state==='wrong'||tk.state==='rev'||tk.state==='hint')return;tk.state=st;if(heardWord)tk.heard=heardWord;var el=$('w'+i);if(el){el.className='w '+st}}
 function processWord(raw,final){
   var w=norm(raw);if(!w)return;
   if(!final){pendI=w;return}
@@ -362,7 +375,7 @@ function processWord(raw,final){
   if(pend.length>=3&&state.ptr<state.tokens.length){
     var heardW=pend[0];pend.shift();
     if(sim(heardW,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++;updateStatus()}
-    else{setTok(state.ptr,'wrong',heardW);beep();state.ptr++;updateStatus()}
+    else{var tk0=state.tokens[state.ptr];setTok(state.ptr,'wrong',heardW);if(tk0.state!=='hint')beep();state.ptr++;updateStatus()}
   }
 }
 function markTentative(i){var tk=state.tokens[i];if(tk.state!=='hid')return;var el=$('w'+i);if(el)el.className='w wk'}
@@ -536,13 +549,14 @@ function finishRec(mode){
   if(!state.recActive)$('recStatus').innerHTML='';
   while(pend.length&&state.ptr<state.tokens.length){var hw=pend.shift();if(sim(hw,norm(state.tokens[state.ptr].w))){setTok(state.ptr,'rev');state.ptr++}}
   $('heardLive').textContent='';
-  var total=state.tokens.filter(function(t){return t.state!=='punct'}).length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length;
-  var notReached=total-ok-wrong.length;
+  var total=state.tokens.filter(function(t){return t.state!=='punct'}).length,wrong=state.tokens.filter(function(t){return t.state==='wrong'}),ok=state.tokens.filter(function(t){return t.state==='rev'}).length,hints=state.tokens.filter(function(t){return t.state==='hint'});
+  var notReached=total-ok-wrong.length-hints.length;
   var acc=total?Math.round(ok/total*100):0;
-  var h='<h2>نتيجة التسميع</h2><div class="res-line"><span class="bigscore">'+toAr(acc)+'٪</span><span class="chip">صح: <b>'+toAr(ok)+'</b></span><span class="chip">غلط أو منسي: <b class="x">'+toAr(wrong.length)+'</b></span><span class="chip">لسه ما وصلتلهاش: '+toAr(notReached)+'</span></div>';
+  var h='<h2>نتيجة التسميع</h2><div class="res-line"><span class="bigscore">'+toAr(acc)+'٪</span><span class="chip">صح: <b>'+toAr(ok)+'</b></span><span class="chip">غلط أو منسي: <b class="x">'+toAr(wrong.length)+'</b></span><span class="chip">استعنت بيها: <b>'+toAr(hints.length)+'</b></span><span class="chip">لسه ما وصلتلهاش: '+toAr(notReached)+'</span></div>';
   if(wrong.length){h+='<p class="note" style="margin:8px 0">الكلمات اللي محتاجة مراجعة:</p><div class="res-line">';
     wrong.forEach(function(t){h+='<span class="chip"><span class="x">'+resultText(t.w)+'</span>'+(t.heard?'<br><span class="h">اتسمع: '+resultText(t.heard)+'</span>':'<br><span class="h">اتخطّيت</span>')+'</span>'});
-    h+='</div>'}else{h+='<p class="note" style="color:var(--gold)">ممتاز! مفيش أخطاء مسجلة.</p>'}
+    h+='</div>'}else if(!hints.length){h+='<p class="note" style="color:var(--gold)">ممتاز! مفيش أخطاء مسجلة.</p>'}
+  if(hints.length){h+='<p class="note" style="margin:8px 0">كلمات دُست عليها عشان تظهر (مش محسوبة صح):</p><div class="res-line">';hints.forEach(function(t){h+='<span class="chip">'+resultText(t.w)+'</span>'});h+='</div>'}
   h+='<p class="note" style="margin-top:10px">النتيجة اتعملت بمقارنة اللي اتسمع وأنت بتقرأ بنص الآيات. لو حاسس إن في كلمة اتحمرّت غلط، اقرأها تاني بصوت أوضح.</p>';
   $('results').innerHTML=h;$('results').classList.remove('hidden');$('results').scrollIntoView({behavior:'smooth'});
 }
@@ -563,6 +577,6 @@ if(location.hash.indexOf('demo')>-1){
 <script src="ondevice/align.js?v=10"></script>
 <script src="ondevice/sherpa-onnx-asr.js?v=9"></script>
 <script src="ondevice/engine.js?v=9"></script>
-<script src="ondevice/app.js?v=10"></script>
+<script src="ondevice/app.js?v=11"></script>
 </body>
 </html>
