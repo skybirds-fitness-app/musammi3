@@ -24,6 +24,7 @@
       '<button data-e="device">على جهازي — سريع وبلا إنترنت</button>' +
       '<button data-e="server">الخادم</button>' +
     '</div>' +
+    '<div class="note" style="text-align:center;opacity:.55;font-size:12px;margin-top:6px">إصدار ١٣</div>' +
     '<div id="dlWrap" class="hidden" style="margin:8px 0">' +
       '<div class="note" id="dlTxt">جاري تحميل نموذج التعرف على جهازك (أول مرة فقط)...</div>' +
       '<div style="background:var(--card2);border:1px solid var(--line);border-radius:999px;height:12px;overflow:hidden">' +

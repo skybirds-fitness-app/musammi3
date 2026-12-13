@@ -122,6 +122,96 @@
       return null;
     }
 
+    // Custom prose: the reader backed up and is repeating an earlier passage
+    // (re-reading from memory after a stumble). Absorb the repeated region without
+    // events so the forward continuation matches cleanly instead of condemning
+    // words the reader actually said. Returns the stream offset through the end
+    // of the repeated region, or 0 when there is no rewind.
+    function nextWord(j) { j++; while (j < nw.length && punctuation[j]) j++; return j; }
+    function exactAt(form, S, p, bound) {
+      var f = dropA(form);
+      if (f.length < 2) return 0;
+      for (var m = form.length; m <= form.length + 3; m++) {
+        if (p + m > bound) break;
+        if (dropA(S.slice(p, p + m)) === f) return m;
+      }
+      return 0;
+    }
+    function exactWord(j, S, pFrom, pTo, bound) {
+      for (var p = Math.max(0, pFrom); p <= Math.min(pTo, bound - 2); p++)
+        for (var a = 0; a < nw[j].length; a++) {
+          var m = exactAt(nw[j][a], S, p, bound);
+          if (m) return { p: p, l: m };
+        }
+      return null;
+    }
+    function rewindAbsorb(S, stable, tailOpen) {
+      var lo = Math.max(0, ptr - 12);
+      for (var j0 = ptr - 1; j0 >= lo; j0--) {
+        if (punctuation[j0] || !nw[j0][0]) continue;
+        var j1 = nextWord(j0);
+        // try every position of the first word: its tail may coincide with the
+        // end of the last consumed word while the real repeat sits later
+        for (var p0 = Math.max(0, consumed - 2); p0 <= Math.min(consumed + 14, stable - 2); p0++) {
+          var m0 = 0;
+          for (var a = 0; a < nw[j0].length && !m0; a++) m0 = exactAt(nw[j0][a], S, p0, stable);
+          if (!m0) continue;
+          var pos = p0 + m0, matched = 1;
+          if (j1 < ptr) {
+            var second = exactWord(j1, S, pos, pos + 3, S.length);
+            if (second && dropA(nw[j0][0]).length + dropA(nw[j1][0]).length >= 6) {
+              // confirmed rewind: greedily swallow the repeated earlier words
+              pos = second.p + second.l; matched = 2;
+              var j = j1, guard2 = 0;
+              while (guard2++ < 60) {
+                var jn = nextWord(j);
+                if (jn >= ptr) break;
+                var mm = matchWord(nw[jn], S, pos - 1, pos + 4, stable, tailOpen);
+                if (!mm || mm.p + mm.l > stable) break;
+                pos = mm.p + mm.l; j = jn;
+              }
+            }
+          }
+          if (matched < 2) {
+            // a single leftover earlier word: absorb it only when the current
+            // word follows it, so genuine misreads still flag red
+            var cur = ptr < nw.length && matchWord(nw[ptr], S, pos, pos + 4, stable, tailOpen);
+            if (!cur || cur.p + cur.l > stable) continue;
+          }
+          if (pos > consumed) return pos;
+        }
+      }
+      return 0;
+    }
+
+    // A repeat may still be arriving: an earlier word matched exactly near the
+    // pointer and either reaches the unstable tail or is followed by a partial
+    // rendering of the next earlier word. While that holds, condemnation waits -
+    // flagging red during a reader's backtrack pause is exactly the failure this
+    // guards against. Checked on live polls only; isFinal always decides.
+    function rewindPending(S, stable) {
+      var lo = Math.max(0, ptr - 12);
+      for (var j0 = ptr - 1; j0 >= lo; j0--) {
+        if (punctuation[j0] || !nw[j0][0]) continue;
+        for (var p = Math.max(0, consumed - 2); p <= Math.min(consumed + 14, S.length - 2); p++) {
+          var m = 0;
+          for (var a = 0; a < nw[j0].length && !m; a++) m = exactAt(nw[j0][a], S, p, S.length);
+          if (!m) continue;
+          var end = p + m;
+          if (end >= stable) return true;
+          var j1 = nextWord(j0);
+          if (j1 < ptr && end < S.length) {
+            var tail = dropA(S.slice(end));
+            for (var b = 0; b < nw[j1].length; b++) {
+              var f = dropA(nw[j1][b]);
+              if (tail.length >= 1 && tail.length < f.length && f.indexOf(tail) === 0) return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
     // Returns {events:[{type:'rev'|'wrong',index,heard?}], ptr, consumed, streamLen, stable}
     function update(rawText, isFinal) {
       // The ASR alphabet emits miniature ya/waw for long /i:/ and /u:/. Keep
@@ -147,6 +237,13 @@
           consumed = m.p + m.l; ptr++;
           continue;
         }
+        // 1.5) rewind absorption: a backed-up repeat of earlier words is not an error.
+        if (custom) {
+          var rw = rewindAbsorb(S, stable, tailOpen);
+          if (rw > consumed) { consumed = rw; continue; }
+        }
+        // 1.6) a repeat still arriving at the tail: wait instead of condemning
+        if (custom && !isFinal && rewindPending(S, stable)) break;
         // 2) lookahead: a later word matching condemns the skipped ones.
         //    Need the skipped word to have had its chance: enough stable stream beyond it,
         //    and the condemning match must end inside stable territory with 2 chars spare.
