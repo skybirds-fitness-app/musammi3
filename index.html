@@ -110,6 +110,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:22px;line-he
     <div class="row"><textarea id="customText" aria-label="النص الخاص" placeholder="الصق أي نص هنا (آيات، باب من كتاب، أنشودة...)"></textarea></div>
     <div class="row"><button class="btn ghost" id="saveCustomText" type="button">حفظ النص</button></div>
     <p class="note" id="savedCustomHint">النصوص المحفوظة بتفضل في نفس المتصفح على الجهاز ده. ما بتتنقلش لأجهزة تانية.</p>
+    <details id="legacyExport" style="margin:8px 0"><summary>نزّل نسخة من نصوصك المحفوظة</summary><p class="note">علّم على النصوص اللي تخصّك بس. الملف فيه النصوص نفسها، فخليه عندك. المحفوظات الأصلية هتفضل موجودة.</p><fieldset id="legacyChoices" aria-label="اختار نصوصك" style="border:0;max-height:16rem;overflow:auto"></fieldset><button id="legacyDownload" type="button" class="btn ghost" disabled>نزّل النصوص المختارة</button></details>
     <p class="note" id="savedCustomStatus" role="status" aria-atomic="true"></p>
     <div class="row"><button class="btn big" id="loadCustom">حمّل النص</button></div>
     <p class="note">النص الخاص: التسميع والإخفاء يعملان، بدون صوت الحصري (الصوت للقرآن فقط).</p>
@@ -286,6 +287,30 @@ $('loadCustom').onclick=function(){
     if(picker.value!=='')field.value=saved[+picker.value];
   });
   field.addEventListener('input',function(){picker.value='';status.textContent=''});
+  var exportDetails=$('legacyExport'), exportChoices=$('legacyChoices'), exportBtn=$('legacyDownload'), exporter=[];
+  function updateExport(){
+    exporter=[];exportChoices.textContent='';exportBtn.disabled=true;
+    if(!exportDetails.open)return;
+    try{exporter=read()}catch(e){status.textContent='ما قدرناش نقرأ المحفوظات للتنزيل.';return}
+    exporter.forEach(function(text){
+      var label=document.createElement('label'), input=document.createElement('input'), snippet=document.createElement('span');
+      label.style.cssText='display:flex;gap:8px;padding:5px 0;overflow-wrap:anywhere';
+      input.type='checkbox';input.onchange=function(){var n=exportChoices.querySelectorAll(':checked').length;exportBtn.disabled=n<1||n>30;status.textContent=n>30?'اختار ٣٠ نص أو أقل في كل ملف.':''};
+      snippet.textContent=text.trim().replace(/\s+/g,' ').slice(0,120);label.append(input,snippet);exportChoices.append(label);
+    });
+  }
+  exportDetails.addEventListener('toggle',updateExport);
+  exportBtn.onclick=function(){
+    try{
+      if(JSON.stringify(read())!==JSON.stringify(exporter)){updateExport();status.textContent='المحفوظات اتغيرت. اختار النصوص تاني.';return}
+      var picked=exporter.filter(function(text,i){return exportChoices.children[i].firstChild.checked});
+      if(!picked.length||picked.length>30)return;
+      if(picked.some(function(t){return new TextEncoder().encode(t).length>65536})){status.textContent='فيه نص أكبر من ٦٤ كيلوبايت. سيبه في المتصفح أو اقسم نسخة منه قبل النقل.';return}
+      var url=URL.createObjectURL(new Blob([JSON.stringify({format:'musammi-saved-texts/1',texts:picked})],{type:'application/json'}));
+      var a=document.createElement('a');a.href=url;a.download='musammi-saved-texts.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},30000);
+      status.textContent='النسخ الأصلية لسه في نفس المتصفح.';
+    }catch(e){status.textContent='ما قدرناش ننزّل الملف. المحفوظات الأصلية ما اتغيرتش.';}
+  };
   window.addEventListener('pageshow',refresh);
   window.addEventListener('storage',function(e){if(e.key===key||e.key===null)refresh()});
   refresh();
